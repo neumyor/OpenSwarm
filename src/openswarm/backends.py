@@ -1,0 +1,283 @@
+"""Headless agent CLIs that can run a worker turn.
+
+Each backend turns "run this prompt as the next turn of this worker" into a
+command line, and turns the command's output back into a ``TurnResult``.
+A worker keeps one session across turns, so every wake resumes the same
+conversation.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+SERVER_NAME = "openswarm"
+
+
+@dataclass
+class TurnResult:
+    ok: bool
+    session: str | None = None
+    final: str = ""
+    error: str = ""
+
+
+@dataclass
+class Launch:
+    argv: list[str]
+    env: dict[str, str]
+    member_updates: dict[str, Any] = field(default_factory=dict)
+
+
+def worker_mode() -> str:
+    """``safe`` (default) or ``full``: how much a worker may do without asking."""
+    mode = os.environ.get("OPENSWARM_WORKER_MODE", "safe").strip().lower()
+    return mode if mode in ("safe", "full") else "safe"
+
+
+SAFE_GIT = ("status", "diff", "log", "show", "add", "commit", "branch", "rev-parse")
+
+
+def claude_safe_tools() -> list[str]:
+    """Tools a Claude worker may use without asking in ``safe`` mode: the swarm tools,
+    the git commands needed to inspect and commit its own work, and whatever the
+    user adds in ``OPENSWARM_CLAUDE_TOOLS`` (comma separated, e.g. ``Bash(pytest:*)``)."""
+    tools = [f"mcp__{SERVER_NAME}"] + [f"Bash(git {cmd}:*)" for cmd in SAFE_GIT]
+    extra = os.environ.get("OPENSWARM_CLAUDE_TOOLS", "")
+    return tools + [t.strip() for t in extra.split(",") if t.strip()]
+
+
+def _last_json_line(text: str) -> dict[str, Any] | None:
+    for line in reversed(text.strip().splitlines()):
+        line = line.strip()
+        if line.startswith("{"):
+            try:
+                return json.loads(line)
+            except ValueError:
+                continue
+    return None
+
+
+def _tail(text: str, limit: int = 600) -> str:
+    text = text.strip()
+    return text if len(text) <= limit else "..." + text[-limit:]
+
+
+class Backend:
+    name = ""
+    binary = ""
+    can_fork = True
+    can_pick_model = True
+
+    def available(self) -> bool:
+        return shutil.which(self.binary) is not None
+
+    def launch(self, member: dict[str, Any], server: dict[str, Any], swarm_dir: Path) -> Launch:
+        raise NotImplementedError
+
+    def parse(self, stdout: str, stderr: str, returncode: int) -> TurnResult:
+        raise NotImplementedError
+
+
+class ClaudeBackend(Backend):
+    """Claude Code: ``claude -p`` with an MCP config passed on the command line."""
+
+    name = "claude"
+    binary = "claude"
+
+    def launch(self, member, server, swarm_dir):
+        updates: dict[str, Any] = {}
+        argv = [self.binary, "-p", "--output-format", "json"]
+        if member.get("session_ready"):
+            argv += ["--resume", member["session"]]
+        elif member.get("fork_session"):
+            argv += ["--resume", member["fork_session"], "--fork-session"]
+        else:
+            session = str(uuid.uuid4())
+            updates["session"] = session
+            argv += ["--session-id", session]
+        config = swarm_dir / "mcp" / f"{member['name']}.json"
+        config.parent.mkdir(exist_ok=True)
+        config.write_text(json.dumps({"mcpServers": {SERVER_NAME: server}}, indent=1), encoding="utf-8")
+        argv += ["--mcp-config", str(config)]
+        if worker_mode() == "full":
+            argv += ["--permission-mode", "bypassPermissions"]
+        else:
+            argv += ["--permission-mode", "acceptEdits", "--allowedTools", *claude_safe_tools()]
+        for shared in member.get("shared_dirs", []):
+            argv += ["--add-dir", shared]  # read the main checkout and the other workers' workspaces
+        if member.get("model"):
+            argv += ["--model", member["model"]]
+        return Launch(argv, self._env(), updates)
+
+    @staticmethod
+    def _env() -> dict[str, str]:
+        """The environment of a nested ``claude``, minus what ties it to a parent session.
+
+        When the parent is hosted by an app that manages its credentials, the
+        parent's provider variables point at the app, so the child falls back
+        to the CLI's own login.
+        """
+        hosted = "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST" in os.environ
+        env = {}
+        for key, value in os.environ.items():
+            if key in ("CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT"):
+                continue
+            if key.startswith(("CLAUDE_CODE_SESSION", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_MESSAGING",
+                               "CLAUDE_CODE_CHILD", "CLAUDE_AGENT_SDK_")):
+                continue
+            if hosted and key.startswith(("CLAUDE_CODE_", "ANTHROPIC_")):
+                continue
+            env[key] = value
+        return env
+
+    def parse(self, stdout, stderr, returncode):
+        data = _last_json_line(stdout)
+        if data is None:
+            return TurnResult(False, error=_tail(stderr or stdout) or f"claude exited with code {returncode}")
+        if data.get("is_error") or returncode != 0:
+            return TurnResult(False, session=data.get("session_id"),
+                              error=_tail(str(data.get("result") or stderr or f"exit code {returncode}")))
+        return TurnResult(True, session=data.get("session_id"), final=str(data.get("result") or ""))
+
+
+def _toml_str(value: str) -> str:
+    return json.dumps(value)
+
+
+class CodexBackend(Backend):
+    """OpenAI Codex CLI: ``codex exec --json``, resumed with ``codex exec resume``."""
+
+    name = "codex"
+    binary = "codex"
+
+    def launch(self, member, server, swarm_dir):
+        env_table = ", ".join(f"{k} = {_toml_str(v)}" for k, v in server["env"].items())
+        argv = [self.binary, "exec", "--json", "--skip-git-repo-check", "-C", member["cwd"],
+                "-c", f"mcp_servers.{SERVER_NAME}.command={_toml_str(server['command'])}",
+                "-c", f"mcp_servers.{SERVER_NAME}.args=[{', '.join(_toml_str(a) for a in server['args'])}]",
+                "-c", f"mcp_servers.{SERVER_NAME}.env={{{env_table}}}",
+                "-c", 'approval_policy="never"']
+        if worker_mode() == "full":
+            argv += ["--dangerously-bypass-approvals-and-sandbox"]
+        else:
+            argv += ["--sandbox", "workspace-write"]
+        if member.get("model"):
+            argv += ["-m", member["model"]]
+        if member.get("session_ready"):
+            argv += ["resume", member["session"]]
+        elif member.get("fork_session"):
+            argv += ["fork", member["fork_session"]]
+        argv += ["-"]
+        return Launch(argv, dict(os.environ))
+
+    def parse(self, stdout, stderr, returncode):
+        session = None
+        final = ""
+        error = ""
+        for line in stdout.splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            kind = event.get("type")
+            if kind == "thread.started":
+                session = event.get("thread_id")
+            elif kind == "item.completed" and (event.get("item") or {}).get("type") == "agent_message":
+                final = event["item"].get("text", "")
+            elif kind == "turn.failed":
+                error = ((event.get("error") or {}).get("message")) or "turn failed"
+            elif kind == "error" and not error:
+                error = event.get("message") or "error"
+        if error or returncode != 0:
+            return TurnResult(False, session, final, _tail(error or stderr or f"codex exited with code {returncode}"))
+        return TurnResult(True, session, final)
+
+
+class DshBackend(Backend):
+    """DeepSeek Harness: ``dsh --profile headless --json``, resumed with ``--session-id``.
+
+    The MCP server is attached with a Cordis patch overlay written next to the
+    swarm.
+    """
+
+    name = "dsh"
+    binary = "dsh"
+    can_fork = False  # headless refuses forked sessions
+    can_pick_model = False  # the profile's model applies; there is no per-run flag
+
+    def available(self) -> bool:
+        return shutil.which("dsh") is not None
+
+    def _base(self) -> list[str]:
+        if shutil.which("dsh"):
+            return ["dsh"]
+        return ["npx", "-y", "@deepseek-ai/dsh"]
+
+    def launch(self, member, server, swarm_dir):
+        patch_dir = swarm_dir / "dsh"
+        patch_dir.mkdir(exist_ok=True)
+        patch = patch_dir / f"{member['name']}.cordis.yml"
+        entry = {"id": "openswarm-mcp", "name": "@deepseek-ai/dsh-mcp-client",
+                 "config": {"serverName": SERVER_NAME, "transport": "stdio", "command": server["command"],
+                            "args": server["args"], "env": server["env"], "cwd": member["cwd"],
+                            "toolCallTimeoutMs": 120000}}
+        patch.write_text(json.dumps([{"insert": [entry]}], indent=1), encoding="utf-8")  # JSON is valid YAML
+        mode = "danger-full-access" if worker_mode() == "full" else "workspace-write"
+        argv = self._base() + ["--profile", "headless", "--patch", str(patch), "--json",
+                               "--permission-mode", mode, "--approval-policy", "never"]
+        if member.get("session_ready"):
+            argv += ["--session-id", member["session"]]
+        argv += ["-"]
+        return Launch(argv, dict(os.environ))
+
+    def parse(self, stdout, stderr, returncode):
+        session = None
+        final = ""
+        error = ""
+        reason = ""
+        for line in stdout.splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            kind = event.get("type")
+            if kind in ("session", "final") and event.get("sessionId"):
+                session = event["sessionId"]
+            if kind == "final":
+                final = event.get("text", "")
+            elif kind == "error":
+                error = event.get("message") or "error"
+            if kind in ("status", "final") and isinstance(event.get("reason"), dict):
+                raw = event["reason"]
+                reason = raw.get("kind") or ""
+                if reason != "completed" and not error:
+                    error = ((raw.get("error") or {}).get("message")) or f"turn ended: {reason}"
+            elif kind == "status" and event.get("phase") == "turn_end" and event.get("reason"):
+                reason = str(event["reason"])
+        if error or returncode != 0 or (reason and reason != "completed"):
+            detail = error or (f"turn ended: {reason}" if reason and reason != "completed" else "")
+            return TurnResult(False, session, final, _tail(detail or stderr or f"dsh exited with code {returncode}"))
+        return TurnResult(True, session, final)
+
+BACKENDS: dict[str, Backend] = {b.name: b for b in (ClaudeBackend(), CodexBackend(), DshBackend())}
+
+
+def default_backend() -> str:
+    """``$OPENSWARM_BACKEND``, else the harness we run inside, else the first CLI on PATH."""
+    chosen = os.environ.get("OPENSWARM_BACKEND", "").strip().lower()
+    if chosen in BACKENDS:
+        return chosen
+    if os.environ.get("CLAUDECODE"):
+        return "claude"
+    if any(k.startswith("CODEX_") for k in os.environ):
+        return "codex"
+    for name in ("claude", "codex", "dsh"):
+        if BACKENDS[name].available():
+            return name
+    return "claude"

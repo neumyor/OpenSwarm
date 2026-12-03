@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "openswarm-mcp"
+dynamic = ["version"]
+description = "Turn any coding agent into a team: swarm mode for every MCP harness, with Claude Code, Codex and DeepSeek Harness workers on a shared board."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "neumyor", email = "neumyor@outlook.com" }]
+keywords = ["mcp", "agents", "multi-agent", "swarm", "claude-code", "codex", "deepseek"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Topic :: Software Development",
+]
+dependencies = ["mcp>=1.9,<2"]
+
+[project.urls]
+Homepage = "https://github.com/neumyor/OpenSwarm"
+Issues = "https://github.com/neumyor/OpenSwarm/issues"
+
+[project.scripts]
+openswarm = "openswarm.cli:main"
+
+[tool.hatch.version]
+path = "src/openswarm/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openswarm"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

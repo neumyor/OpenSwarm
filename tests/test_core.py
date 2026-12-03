@@ -1,0 +1,216 @@
+import json
+import sys
+import time
+
+import pytest
+
+from openswarm.backends import Backend, ClaudeBackend, CodexBackend, DshBackend, Launch, TurnResult
+from openswarm.daemon import Daemon
+from openswarm.store import Swarm, addressed_to, mentions, wake_trigger
+
+
+@pytest.fixture(autouse=True)
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENSWARM_HOME", str(tmp_path / "home"))
+    return tmp_path
+
+
+def test_mentions_and_addressing():
+    assert mentions("@parser fix #3, cc @all. mail a@b.com") == {"parser", "all"}
+    assert addressed_to("parser", "@Parser please")
+    assert addressed_to("tester-2", "@tester run the suite")
+    assert not addressed_to("parser", "@parser-ng go")
+    assert not addressed_to("parser", "see parser output")
+
+
+def test_board_append_and_read(tmp_path):
+    swarm = Swarm.create("Demo task", cwd=str(tmp_path))
+    assert swarm.post("coordinator", "hello") == 1
+    assert swarm.post("coordinator", "@all world") == 2
+    assert [m["seq"] for m in swarm.messages(1)] == [2]
+    assert Swarm.find(swarm.id[:15]).dir == swarm.dir
+    assert Swarm.list_all()[0]["id"] == swarm.id
+
+
+def test_wake_trigger_rules():
+    member = {"wake_mode": "mentions", "wait_since": 0, "last_read_seq": 2, "last_woken_seq": 0}
+    board = [
+        {"seq": 1, "agent": "coordinator", "text": "@w brief"},
+        {"seq": 3, "agent": "other", "text": "no mention"},
+        {"seq": 4, "agent": "w", "text": "@w talking to myself"},
+        {"seq": 5, "agent": "other", "text": "@w your turn"},
+    ]
+    assert wake_trigger("w", member, board) == 5
+    assert wake_trigger("w", dict(member, last_woken_seq=5), board) is None
+    assert wake_trigger("w", dict(member, wake_mode="any"), board) == 3
+
+
+class FakeBackend(Backend):
+    """Runs a tiny script that plays a worker: it posts and reports a session."""
+
+    name = "fake"
+
+    def __init__(self, script):
+        self.script = script
+
+    def available(self):
+        return True
+
+    def launch(self, member, server, swarm_dir):
+        return Launch([sys.executable, "-c", self.script, str(swarm_dir), member["name"]], {})
+
+    def parse(self, stdout, stderr, returncode):
+        data = json.loads(stdout.strip().splitlines()[-1])
+        return TurnResult(data["ok"], session=data.get("session"), error=data.get("error", ""))
+
+
+WORKER = """
+import json, sys
+from openswarm.store import Swarm
+swarm = Swarm(sys.argv[1]); name = sys.argv[2]
+prompt = sys.stdin.read()
+swarm.post(name, "@coordinator [done] got: " + prompt.splitlines()[0][:40])
+print(json.dumps({"ok": True, "session": "s-" + name}))
+"""
+
+FAILING = """
+import json
+print(json.dumps({"ok": False, "error": "quota exhausted"}))
+"""
+
+
+def _add(swarm, name, backend="fake"):
+    with swarm.edit() as st:
+        seq = swarm.append(st, "coordinator", f"@{name} do the thing")
+        st["members"][name] = {"role": "worker", "backend": backend, "model": "", "cwd": str(swarm.dir),
+                               "state": "starting", "brief": "do the thing", "brief_seq": seq, "turns": 0,
+                               "last_read_seq": seq, "last_woken_seq": seq, "wake_mode": "mentions",
+                               "wait_since": 0}
+
+
+def _run_until(daemon, predicate, timeout=20):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        daemon.step()
+        if predicate(daemon.swarm.read_state()):
+            return
+        time.sleep(0.1)
+    raise AssertionError("condition not reached")
+
+
+def test_daemon_runs_first_turn_then_wakes_on_mention(tmp_path):
+    swarm = Swarm.create("t", cwd=str(tmp_path))
+    _add(swarm, "w")
+    daemon = Daemon(swarm, {"fake": FakeBackend(WORKER)})
+    _run_until(daemon, lambda s: s["members"]["w"].get("turns") == 1 and not daemon.turns)
+    member = swarm.read_state()["members"]["w"]
+    assert member["state"] == "waiting" and member["session"] == "s-w" and member["session_ready"]
+    assert "[done]" in swarm.messages(0)[-1]["text"]
+
+    daemon.step()
+    assert not daemon.turns, "a parked worker must not wake for posts that do not mention it"
+    swarm.post("coordinator", "@w again")
+    _run_until(daemon, lambda s: s["members"]["w"].get("turns") == 2 and not daemon.turns)
+    assert "[openswarm] The board has new posts" in swarm.messages(0)[-1]["text"]
+
+
+def test_failed_turn_is_reported_and_brief_is_resent(tmp_path):
+    swarm = Swarm.create("t", cwd=str(tmp_path))
+    _add(swarm, "w")
+    backend = FakeBackend(FAILING)
+    daemon = Daemon(swarm, {"fake": backend})
+    _run_until(daemon, lambda s: s["members"]["w"].get("turns") == 1 and not daemon.turns)
+    last = swarm.messages(0)[-1]
+    assert last["agent"] == "openswarm" and "quota exhausted" in last["text"]
+    assert "@w" not in last["text"], "the error report must not wake the failed worker"
+
+    backend.script = WORKER
+    swarm.post("coordinator", "@w retry")
+    _run_until(daemon, lambda s: s["members"]["w"].get("turns") == 2 and not daemon.turns)
+    assert "got: You are \"w\"" in swarm.messages(0)[-1]["text"], "a worker with no session gets its brief again"
+
+
+def test_kill_stops_a_running_turn(tmp_path):
+    swarm = Swarm.create("t", cwd=str(tmp_path))
+    _add(swarm, "w")
+    daemon = Daemon(swarm, {"fake": FakeBackend("import time; time.sleep(60)")})
+    daemon.step()
+    assert "w" in daemon.turns
+    swarm.update_member("w", state="killed")
+    daemon.step()
+    assert "w" not in daemon.turns
+    assert daemon.should_exit()
+
+
+def test_backend_commands(tmp_path):
+    server = {"command": "/py", "args": ["-m", "openswarm", "serve"], "env": {"OPENSWARM_DIR": "/d", "OPENSWARM_MEMBER": "w"}}
+    member = {"name": "w", "cwd": str(tmp_path), "model": "", "session_ready": False}
+
+    claude = ClaudeBackend().launch(member, server, tmp_path)
+    assert "--session-id" in claude.argv and claude.member_updates["session"]
+    resumed = ClaudeBackend().launch(dict(member, session_ready=True, session="abc"), server, tmp_path)
+    assert resumed.argv[resumed.argv.index("--resume") + 1] == "abc"
+
+    codex = CodexBackend().launch(dict(member, session_ready=True, session="t1"), server, tmp_path)
+    assert codex.argv[-3:] == ["resume", "t1", "-"]
+    assert 'mcp_servers.openswarm.env={OPENSWARM_DIR = "/d", OPENSWARM_MEMBER = "w"}' in codex.argv
+
+    dsh = DshBackend().launch(dict(member, session_ready=True, session="session-1"), server, tmp_path)
+    patch = json.loads((tmp_path / "dsh" / "w.cordis.yml").read_text())
+    assert patch[0]["insert"][0]["config"]["serverName"] == "openswarm"
+    assert dsh.argv[-3:] == ["--session-id", "session-1", "-"]
+
+
+def test_backend_parsers():
+    ok = ClaudeBackend().parse('{"type":"result","is_error":false,"result":"hi","session_id":"x"}', "", 0)
+    assert ok.ok and ok.session == "x"
+    bad = ClaudeBackend().parse('{"type":"result","is_error":true,"result":"Not logged in","session_id":"x"}', "", 1)
+    assert not bad.ok and "Not logged in" in bad.error
+
+    codex_out = "\n".join(json.dumps(e) for e in [
+        {"type": "thread.started", "thread_id": "th"},
+        {"type": "item.completed", "item": {"id": "1", "type": "agent_message", "text": "done"}},
+        {"type": "turn.completed", "usage": {}},
+    ])
+    res = CodexBackend().parse(codex_out, "", 0)
+    assert res.ok and res.session == "th" and res.final == "done"
+
+    dsh_out = "\n".join(json.dumps(e) for e in [
+        {"type": "session", "sessionId": "session-9", "cwd": "/x"},
+        {"type": "status", "phase": "turn_end", "reason": "max_steps"},
+        {"type": "final", "text": "partial"},
+    ])
+    res = DshBackend().parse(dsh_out, "", 1)
+    assert not res.ok and res.session == "session-9" and "max_steps" in res.error
+
+
+def test_failed_turn_does_not_wake_itself_in_any_mode(tmp_path):
+    swarm = Swarm.create("t", cwd=str(tmp_path))
+    _add(swarm, "w")
+    swarm.update_member("w", wake_mode="any", session_ready=True, session="s", state="waiting", interrupted=True)
+    daemon = Daemon(swarm, {"fake": FakeBackend(FAILING)})
+    _run_until(daemon, lambda s: s["members"]["w"].get("turns") == 1 and not daemon.turns)
+    for _ in range(5):
+        daemon.step()
+    assert not daemon.turns and swarm.read_state()["members"]["w"]["turns"] == 1
+
+
+def test_kill_during_a_turn_is_not_overwritten(tmp_path):
+    swarm = Swarm.create("t", cwd=str(tmp_path))
+    _add(swarm, "w")
+    daemon = Daemon(swarm, {"fake": FakeBackend(WORKER)})
+    daemon.step()
+    swarm.update_member("w", state="killed")
+    turn = daemon.turns["w"]
+    turn.proc.wait()
+    daemon.finish("w", turn)
+    assert swarm.read_state()["members"]["w"]["state"] == "killed"
+
+
+def test_board_skips_damaged_and_partial_lines(tmp_path):
+    swarm = Swarm.create("t", cwd=str(tmp_path))
+    swarm.post("coordinator", "first")
+    with open(swarm.board_path, "ab") as fh:
+        fh.write(b"{not json}\n")
+        fh.write('{"seq": 9, "agent": "x", "text": "half \u00e9'.encode())
+    assert [m["text"] for m in swarm.messages(0)] == ["first"]

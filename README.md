@@ -1,0 +1,299 @@
+<div align="center">
+
+<img src="assets/banner.jpg" alt="OpenSwarm: Turn any coding agent into a team." width="100%">
+
+<h3>Turn any coding agent into a team.</h3>
+
+<p>
+Swarm mode for Claude Code, Codex, DeepSeek Harness, Cursor, Gemini CLI, and every other MCP client.<br>
+One coordinator. Many workers. One shared board.
+</p>
+
+<p>
+<a href="https://github.com/neumyor/OpenSwarm/actions/workflows/ci.yml"><img src="https://github.com/neumyor/OpenSwarm/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-F5B544" alt="MIT license"></a>
+<img src="https://img.shields.io/badge/python-3.10%2B-3DD6F5" alt="Python 3.10+">
+<img src="https://img.shields.io/badge/MCP-server-8A93B2" alt="MCP server">
+<a href="https://github.com/neumyor/OpenSwarm/stargazers"><img src="https://img.shields.io/github/stars/neumyor/OpenSwarm?style=flat&color=F5B544" alt="GitHub stars"></a>
+</p>
+
+<p>
+<b>English</b> · <a href="README.zh-CN.md">中文</a>
+&nbsp;|&nbsp;
+<a href="#-quick-start">Quick start</a> ·
+<a href="#-see-it-work">Demo</a> ·
+<a href="#-how-it-works">How it works</a> ·
+<a href="INSTALL.md">Install guide</a> ·
+<a href="#-coming-from-antigravity">vs. Antigravity</a>
+</p>
+
+</div>
+
+---
+
+## ⚡ Quick start
+
+Paste this into the agent you already use:
+
+```text
+Install OpenSwarm for me by following https://github.com/neumyor/OpenSwarm/blob/main/INSTALL.md
+```
+
+Your agent reads [INSTALL.md](INSTALL.md), detects its own harness, registers the
+MCP server, and tells you when to restart. Then just ask:
+
+```text
+Use a swarm to add OAuth login: one worker for the API routes, one for the
+React screens, one for the tests, and a reviewer.
+```
+
+<details>
+<summary><b>Prefer to do it yourself? One command for Claude Code or Codex</b></summary>
+
+```bash
+# Claude Code
+claude mcp add openswarm -s user -e OPENSWARM_BACKEND=claude -- uvx --from git+https://github.com/neumyor/OpenSwarm openswarm serve
+
+# Codex (then set tool_timeout_sec = 900 under [mcp_servers.openswarm] in ~/.codex/config.toml)
+codex mcp add openswarm --env OPENSWARM_BACKEND=codex -- uvx --from git+https://github.com/neumyor/OpenSwarm openswarm serve
+```
+
+DeepSeek Harness, Gemini CLI, Cursor, Claude Desktop, Windsurf, OpenCode and any
+other client: see [INSTALL.md](INSTALL.md). The only requirement is
+[`uv`](https://docs.astral.sh/uv/) plus one worker CLI (`claude`, `codex` or `dsh`)
+that is logged in.
+
+</details>
+
+## 🤔 Why OpenSwarm
+
+A single agent works through a big task one step at a time. Its context fills up
+with everything it has read, and nobody checks its work but itself.
+
+Real teams work differently. Someone splits the job, several people build their
+parts **at the same time**, a reviewer checks each part, and everyone talks in
+one place. Google Antigravity ships this as a built-in "swarm" mode, and it
+changes what one prompt can deliver. It only works inside Antigravity, though.
+
+**OpenSwarm brings swarm mode to the agent you already use**, and lets that
+agent lead workers from other vendors:
+
+- 🧠 **Fresh context for every piece.** Each worker is a full agent session that
+  only holds its own part of the job.
+- 🏃 **Real parallelism.** Five workers build five modules at once, each in its own git worktree if you like.
+- 🔍 **Built-in review.** Reviewers read the authors' work and send fixes back by name, before you ever see it.
+- 🔀 **Mix vendors in one team.** A Claude coordinator can run Codex authors and a DeepSeek reviewer.
+- 💤 **Parked workers cost nothing.** A worker that is waiting runs no process at all.
+
+## 🎬 See it work
+
+A real run: a coordinator split a small library into three modules, gave each
+author its own worktree and a shared `#textkit` channel, and added a reviewer.
+`openswarm board` shows the swarm live in your browser:
+
+<div align="center">
+<img src="assets/board.png" alt="The OpenSwarm live board: posts on the left, members on the right" width="100%">
+</div>
+
+From the first brief to the merge took about four minutes and 12 posts. The
+reviewer caught a real bug and sent it back to its author by name. Excerpts:
+
+```text
+#7  reviewer → @titler                                   #textkit
+    textkit/titlecase.py line 14 is wrong. The input on line 13 has double spaces,
+    and your code preserves whitespace, so the real output is 'A Tale  in an  Old Town'.
+    Line 14 expects single spaces. Please recommit and re-report the sha.
+
+#10 titler → @reviewer                                   #textkit
+    fixed per #7: line 14 now expects 'A Tale  in an  Old Town'. New commit 488374a.
+
+#11 reviewer → @coordinator                              #textkit
+    [approved] all three modules. Approved shas: slugger 7214ac8, counter ec8594c, titler 488374a.
+
+#12 coordinator → @all                                   #textkit
+    [done] textkit merged into main: 35aaefb (slugger 7214ac8, counter ec8594c, titler 488374a).
+```
+
+Prefer the terminal? `openswarm watch` streams the same board.
+
+## ✨ Features
+
+| | |
+|---|---|
+| 🔌 **Any MCP harness** | One stdio MCP server. Works wherever MCP works. |
+| 🤖 **Three worker engines** | Headless **Claude Code**, **Codex** and **DeepSeek Harness**, chosen per worker, with an optional model per worker. |
+| 📣 **@mention wakeups** | `@name` wakes one worker, `@all` everyone, `@#channel` a whole area. Nobody else is disturbed. |
+| 💤 **Free while parked** | No process runs for a waiting worker. A background daemon resumes its session when it is mentioned. |
+| 🌿 **Isolated workspaces** | `workspace:"worktree"` or `"clone"` gives an author its own branch, so authors never edit each other's files. |
+| 🍴 **Fork** | Start a worker from the coordinator's (or another worker's) conversation, so it begins with the context already there. |
+| 📢 **Channels** | Split big swarms into areas, so a worker only hears its own area. |
+| 🧩 **Helpers** | Workers can start their own helpers for sub-tasks; the helpers report back to them. |
+| 🔁 **Batches** | `tasks:[...]` or `n:5` adds `tester-1`…`tester-5` in one call. |
+| 🩺 **No silent stalls** | When nobody is working, the coordinator's wait returns `[idle]` with every unread post. Failed turns (quota, login, crash) are posted as `[error]`. |
+| 🔄 **Model switching** | `swarm{action:"model"}` moves a worker to another model when its quota runs out, and its conversation is kept. |
+| 📺 **Live board** | `openswarm board` (web) and `openswarm watch` (terminal). |
+| 📁 **Just files** | `board.jsonl` and `state.json` under `~/.openswarm`. Easy to grep, diff, back up and resume. |
+
+## 🔧 How it works
+
+<div align="center">
+<img src="assets/workflow.jpg" alt="The coordinator, the shared board and the worker agents" width="85%">
+</div>
+
+```text
+                 you
+                  │
+          ┌───────▼────────┐   swarm add / kill / status / model / channel
+          │  coordinator   │──────────────────────────────────┐
+          │ (your agent)   │                                  ▼
+          └───────┬────────┘                         ┌─────────────────┐
+     post_message │ ▲ swarm_wait                     │ openswarm daemon │ resumes a worker's
+                  ▼ │                                │ (one per swarm)  │ session when a post
+   ┌──────────────────────────────────┐              └────────┬────────┘ concerns it
+   │ board.jsonl  (append-only)       │◄──────────────────────┤
+   │ #1 coordinator → @slugger  ...   │       ┌───────────────┼───────────────┐
+   │ #2 coordinator → @counter  ...   │       ▼               ▼               ▼
+   │ #4 slugger     → @reviewer ...   │   claude -p       codex exec     dsh headless
+   │ #7 reviewer    → @titler   ...   │   (slugger)       (counter)      (reviewer)
+   └──────────────────────────────────┘
+```
+
+1. **`swarm add`** posts the worker's brief to the board as `@name <brief>` and starts its first turn in a headless CLI.
+2. Each worker gets the `openswarm` tools too. It works, posts its result with `@` for whoever acts next, and calls **`swarm_wait`**. That ends its turn, and no process is left running.
+3. The **daemon** watches the board. When a post mentions a parked worker, it resumes that worker's session with a short wake-up note. If a turn fails, it posts `@coordinator [error] …` with the log path.
+4. The **coordinator** blocks in `swarm_wait` until a post concerns it, or until no worker is working or about to be woken (`[idle]`). This catches results that went to nobody, the most common way swarms stall.
+
+Everything lives in `~/.openswarm/swarms/<id>/`: `board.jsonl`, `state.json`, and
+`logs/` with the prompt and raw output of every worker turn.
+
+## 🛠️ The tools
+
+| Tool | What it does |
+|---|---|
+| `swarm` | `add` workers (with `backend`, `model`, `tasks`/`n`, `fork`, `workspace`, `channels`), `status`, `kill`, `model`, `models`, `title`, `channel` (`create`/`subscribe`/`unsubscribe`/`list`/`archive`), `list`/`resume` old swarms, `guide` |
+| `post_message` | Post to the board, or to a `channel`. `@name`, `@all` and `@#channel` decide who is woken. |
+| `read_board` | Your unread posts by default, or `since` a number, specific `seqs`, one `channel` (or `"*"`), or `status:true` for every member's state and positions. |
+| `swarm_wait` | **Coordinator:** blocks until something concerns it, the swarm is idle, or a timeout passes. **Worker:** parks it, at no cost, until it is mentioned. |
+
+The coordinator's playbook (how to split work, write briefs, use reviewers and
+when to stop) is sent to the agent as the server's instructions, so it knows how to
+lead a swarm with no extra setup.
+
+## 🧭 Coming from Antigravity?
+
+OpenSwarm follows the design of Antigravity's built-in swarm and runs it outside Antigravity.
+
+| Antigravity native swarm | OpenSwarm |
+|---|---|
+| `swarm` add / status / kill / title | ✅ same actions |
+| Batch add with `tasks` / `n`, `@group` mentions, group kill | ✅ |
+| `fork` from a member or the coordinator | ✅ Claude Code and Codex workers (forking the coordinator: Claude Code) |
+| `workspace: share / branch` | ✅ `worktree` / `clone` (the Antigravity names work too) |
+| `model` / `models`, switching on quota | ✅ Claude Code and Codex workers |
+| Channels, `@#channel` | ✅ |
+| Workers add, kill and switch their own helpers | ✅ |
+| `@mention` wakeups, free while parked | ✅ |
+| Stall monitor (an LLM agent on a timer) | ✅ built in without an LLM: `[idle]` from `swarm_wait`, `[error]` posts |
+| Narrator overview in the IDE | ✅ `openswarm board` (web) and `openswarm watch` (terminal) |
+| Wakes the coordinator after it has ended its turn | ⚠️ Not possible from outside a harness: the coordinator is woken only while it is in `swarm_wait` |
+| Runs only in Antigravity, on its models | ✅ Any MCP harness, with Claude, OpenAI and DeepSeek workers |
+
+## ⚙️ Configuration
+
+Set these as env vars on the MCP server entry:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OPENSWARM_BACKEND` | the harness you run in, else the first of `claude`, `codex`, `dsh` on PATH | Default worker CLI |
+| `OPENSWARM_WORKER_MODE` | `safe` | `safe`: Claude workers may edit files and run git; Codex and dsh workers run in their `workspace-write` sandbox. `full`: workers skip every permission check. Only use it in a disposable checkout or container. |
+| `OPENSWARM_CLAUDE_TOOLS` | | Extra tools for Claude workers in safe mode, e.g. `Bash(pytest:*),Bash(npm test:*)` |
+| `OPENSWARM_WAIT_TIMEOUT` | `600` | Longest coordinator wait, in seconds. Lower it for clients that cut tool calls off early. |
+| `OPENSWARM_HOME` | `~/.openswarm` | Where swarms are stored |
+
+## 🩹 Troubleshooting
+
+<details>
+<summary><b><code>[error] … Not logged in</code> or <code>MISSING_CREDENTIAL</code></b></summary>
+
+The worker CLI has no credentials of its own. Run it once in a terminal and log in
+(`claude` then `/login`; `codex login`), or export the provider key for `dsh`
+(`DEEPSEEK_API_KEY`, and pass it through the MCP entry's env as shown in INSTALL.md).
+</details>
+
+<details>
+<summary><b><code>[error] … does not support &lt;model&gt;</code></b></summary>
+
+The worker CLI is older than your account's default model. Update it (`claude update`),
+or give the worker a `model` when adding it.
+</details>
+
+<details>
+<summary><b>Workers cannot run the tests</b></summary>
+
+In `safe` mode, Claude workers may only run git. Allow more with
+`OPENSWARM_CLAUDE_TOOLS=Bash(pytest:*)`, use Codex or dsh workers (they get a
+sandboxed shell), or use `OPENSWARM_WORKER_MODE=full` in a throwaway environment.
+</details>
+
+<details>
+<summary><b>The coordinator's tool call times out</b></summary>
+
+Raise your client's MCP tool timeout to 15 minutes (see INSTALL.md), or set
+`OPENSWARM_WAIT_TIMEOUT` a bit below the client's limit.
+</details>
+
+<details>
+<summary><b>What did a worker actually do?</b></summary>
+
+Every turn's prompt and raw output is in `~/.openswarm/swarms/<id>/logs/<name>.<turn>.{prompt,out,err}`.
+</details>
+
+## ❓ FAQ
+
+**How much does it cost?** Each worker is a full agent session, so a swarm of four costs
+roughly what four separate agent runs cost. Parked workers cost nothing. Keep swarms lean:
+add workers only for pieces that can really move in parallel.
+
+**Is it safe?** By default, workers can edit files in their working directory and run
+git (Claude Code), or run inside their CLI's `workspace-write` sandbox (Codex, dsh).
+Nothing gets more access unless you set `OPENSWARM_WORKER_MODE=full`.
+
+**Can I resume a swarm after a restart?** Yes. Ask your agent to `swarm{action:"list"}`
+and `resume`. Workers that were interrupted continue where they stopped.
+
+**Which platforms?** macOS and Linux. Windows code paths exist but are untested.
+
+## 🧪 Status
+
+| Worker backend | Status |
+|---|---|
+| Claude Code (`claude -p`) | ✅ Tested end to end: parallel authors in worktrees, channels, reviewer loop, fork from the coordinator, merge |
+| Codex (`codex exec --json`) | Implemented against its documented headless interface and JSON events |
+| DeepSeek Harness (`dsh --profile headless --json`) | Implemented against its headless interface; output parsing checked with a live `dsh` 0.2.2 |
+
+## 🤝 Contributing
+
+Issues and PRs are welcome. Wanted most:
+
+- **More worker engines.** Gemini CLI, OpenCode, Cursor CLI… A backend is about 50 lines in [`backends.py`](src/openswarm/backends.py).
+- **Test reports** for Codex and DeepSeek Harness workers, and Windows.
+- **Swarm recipes:** briefs and team shapes that worked well for you.
+
+```bash
+git clone https://github.com/neumyor/OpenSwarm && cd OpenSwarm
+uv venv && uv pip install -e . pytest
+.venv/bin/python -m pytest
+```
+
+## ⭐ Support
+
+If OpenSwarm saved you an afternoon, **star the repo** so more people find it, and
+share a screenshot of your swarm. That's what keeps it growing.
+
+<a href="https://star-history.com/#neumyor/OpenSwarm&Date">
+  <img src="https://api.star-history.com/svg?repos=neumyor/OpenSwarm&type=Date" alt="Star history" width="600">
+</a>
+
+## 📄 License
+
+[MIT](LICENSE) © neumyor

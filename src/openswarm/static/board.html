@@ -1,0 +1,805 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>OpenSwarm board</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<style>
+:root {
+  --bg: #0B1020;
+  --bar: #0d1329;
+  --panel: #111832;
+  --panel-2: #151d3b;
+  --panel-3: #1a2347;
+  --border: #232c52;
+  --text: #E6E9F2;
+  --muted: #8A93B2;
+  --faint: #5d6688;
+  --gold: #F5B544;
+  --amber: #F59E0B;
+  --cyan: #3DD6F5;
+  --ok: #57D98F;
+  --warn: #FF8A5B;
+  --err: #FF6B6B;
+  --radius: 12px;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  display: flex;
+  flex-direction: column;
+  -webkit-font-smoothing: antialiased;
+}
+button, select { font: inherit; color: inherit; }
+a { color: var(--cyan); }
+code { font-family: var(--mono); font-size: 12.5px; background: var(--panel-3); border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; }
+
+/* ---- top bar ---------------------------------------------------------- */
+.top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 14px 24px;
+  background: var(--bar);
+  border-bottom: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
+.brand svg { flex: none; }
+.brand-text { min-width: 0; }
+.title-row { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: .01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.badge {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.badge.done { color: var(--ok); border-color: rgba(87, 217, 143, .35); background: rgba(87, 217, 143, .08); }
+.sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12.5px;
+  min-width: 0;
+}
+.sub .mono { font-family: var(--mono); font-size: 12px; }
+.sub .cwd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46ch; }
+.controls { display: flex; align-items: center; gap: 14px; flex: none; }
+.live { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); }
+.live i { width: 8px; height: 8px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px rgba(61, 214, 245, .7); }
+.live.off i { background: var(--err); box-shadow: none; }
+select#picker {
+  appearance: none;
+  -webkit-appearance: none;
+  background: var(--panel-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238A93B2' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 7px 34px 7px 12px;
+  max-width: 340px;
+  cursor: pointer;
+}
+select#picker:focus { outline: 2px solid rgba(61, 214, 245, .45); outline-offset: 1px; }
+
+/* ---- layout ------------------------------------------------------------ */
+.layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 20px;
+  padding: 20px 24px 24px;
+}
+.feed-wrap {
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.feed {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  scroll-behavior: auto;
+}
+.side {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px;
+}
+.panel h2 {
+  margin: 0 0 12px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.panel h2 span { font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--faint); }
+
+/* ---- posts ------------------------------------------------------------- */
+.post {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 16px 13px;
+  transition: background-color .6s ease, border-color .6s ease;
+}
+.post.ok { box-shadow: inset 3px 0 0 rgba(87, 217, 143, .75); border-color: rgba(87, 217, 143, .22); }
+.post.warn { box-shadow: inset 3px 0 0 rgba(255, 138, 91, .85); border-color: rgba(255, 138, 91, .28); }
+.post.sys {
+  background: transparent;
+  border-style: dashed;
+  padding: 8px 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.post.sys .who { color: var(--muted) !important; font-style: italic; }
+.post.flash { background: rgba(61, 214, 245, .14); border-color: rgba(61, 214, 245, .7); }
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+}
+.seq {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--faint);
+  text-decoration: none;
+}
+.seq:hover { color: var(--muted); }
+.who { font-weight: 650; font-size: 13.5px; }
+.to { color: var(--muted); }
+.to .at { margin-left: 3px; }
+.chan {
+  font-size: 11.5px;
+  color: var(--cyan);
+  border: 1px solid rgba(61, 214, 245, .35);
+  background: rgba(61, 214, 245, .07);
+  border-radius: 999px;
+  padding: 0 8px;
+}
+.when { margin-left: auto; color: var(--faint); font-size: 12px; white-space: nowrap; }
+.when .rel { margin-left: 6px; }
+.body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.body.collapsed {
+  max-height: calc(1.55em * 12);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent);
+  mask-image: linear-gradient(to bottom, #000 72%, transparent);
+}
+.at {
+  font-weight: 600;
+  border-radius: 4px;
+  padding: 0 3px;
+  background: color-mix(in srgb, currentColor 13%, transparent);
+}
+a.ref {
+  color: var(--cyan);
+  text-decoration: none;
+  border-bottom: 1px dotted rgba(61, 214, 245, .6);
+  font-family: var(--mono);
+  font-size: .93em;
+  cursor: pointer;
+}
+a.ref:hover { border-bottom-style: solid; }
+.tag-done { color: var(--ok); font-weight: 600; }
+.tag-warn { color: var(--warn); font-weight: 600; }
+.more {
+  margin-top: 6px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--gold);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.more:hover { text-decoration: underline; }
+.notice {
+  margin: auto;
+  max-width: 460px;
+  text-align: center;
+  color: var(--muted);
+  padding: 40px 20px;
+}
+.notice h3 { color: var(--text); margin: 14px 0 6px; font-size: 16px; font-weight: 650; }
+.notice p { margin: 6px 0; }
+#newbtn {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  background: var(--gold);
+  color: #1b1405;
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 16px;
+  font-weight: 650;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .45);
+}
+#newbtn[hidden] { display: none; }
+
+/* ---- members ----------------------------------------------------------- */
+.members { display: flex; flex-direction: column; gap: 10px; }
+.member {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+}
+.member.killed { opacity: .5; }
+.m-row { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.m-name { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-state { color: var(--muted); font-size: 12px; }
+.m-role {
+  font-size: 10.5px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--gold);
+  border: 1px solid rgba(245, 181, 68, .35);
+  border-radius: 999px;
+  padding: 0 7px;
+}
+.unread {
+  margin-left: auto;
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: #08202a;
+  background: var(--cyan);
+  border-radius: 999px;
+  padding: 0 8px;
+}
+.m-info { margin-top: 4px; padding-left: 19px; color: var(--muted); font-size: 12.5px; }
+.m-info .mono { font-family: var(--mono); font-size: 11.5px; }
+.m-info div { overflow: hidden; text-overflow: ellipsis; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.chips .chan { font-size: 11px; }
+.m-err {
+  margin-top: 6px;
+  color: var(--err);
+  background: rgba(255, 107, 107, .08);
+  border: 1px solid rgba(255, 107, 107, .25);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 8.5em;
+  overflow-y: auto;
+}
+details.brief { margin-top: 6px; font-size: 12.5px; }
+details.brief summary { cursor: pointer; color: var(--faint); list-style: none; }
+details.brief summary::-webkit-details-marker { display: none; }
+details.brief summary::before { content: "▸ "; }
+details.brief[open] summary::before { content: "▾ "; }
+details.brief summary:hover { color: var(--muted); }
+details.brief div {
+  margin-top: 6px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 16em;
+  overflow-y: auto;
+  border-left: 2px solid var(--border);
+  padding-left: 10px;
+}
+.dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.st-working { background: var(--gold); animation: pulse 1.6s ease-out infinite; }
+.st-starting { background: var(--cyan); box-shadow: 0 0 6px rgba(61, 214, 245, .6); }
+.st-waiting { border: 2px solid var(--muted); background: transparent; }
+.st-killed { background: #4a5275; }
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 rgba(245, 181, 68, .6); }
+  70% { box-shadow: 0 0 0 7px rgba(245, 181, 68, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(245, 181, 68, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-working { animation: none; box-shadow: 0 0 0 3px rgba(245, 181, 68, .3); }
+}
+.channel-row { padding: 6px 0; border-top: 1px solid var(--border); font-size: 12.5px; }
+.channel-row:first-of-type { border-top: 0; padding-top: 0; }
+.channel-row.archived { opacity: .5; }
+.channel-row .topic { color: var(--muted); margin-top: 2px; }
+
+/* ---- scrollbars -------------------------------------------------------- */
+* { scrollbar-width: thin; scrollbar-color: #2c3766 transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #2c3766; border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
+
+/* ---- narrow screens ---------------------------------------------------- */
+@media (max-width: 900px) {
+  body { height: auto; min-height: 100%; }
+  .top { flex-wrap: wrap; padding: 12px 16px; gap: 12px; }
+  .controls { width: 100%; justify-content: space-between; }
+  select#picker { flex: 1; max-width: none; }
+  .layout { display: flex; flex-direction: column; padding: 14px 16px 20px; gap: 16px; }
+  .feed-wrap { height: 72vh; flex: none; }
+  .side { overflow: visible; }
+  .sub .cwd { max-width: 100%; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true">
+      <polygon points="16,4 26.39,10 26.39,22 16,28 5.61,22 5.61,10" fill="none" stroke="#F5B544" stroke-width="1.8" stroke-linejoin="round"/>
+      <g fill="#3DD6F5">
+        <circle cx="16" cy="4" r="1.9"/><circle cx="26.39" cy="10" r="1.9"/><circle cx="26.39" cy="22" r="1.9"/>
+        <circle cx="16" cy="28" r="1.9"/><circle cx="5.61" cy="22" r="1.9"/><circle cx="5.61" cy="10" r="1.9"/>
+      </g>
+      <circle cx="16" cy="16" r="3.4" fill="#F59E0B"/>
+    </svg>
+    <div class="brand-text">
+      <div class="title-row"><h1 id="title">OpenSwarm</h1><span id="done" class="badge done" hidden>done</span></div>
+      <div class="sub" id="sub"><span>live board</span></div>
+    </div>
+  </div>
+  <div class="controls">
+    <span class="live" id="live" title="Polling the local board server"><i></i><span>live</span></span>
+    <select id="picker" aria-label="Swarm"></select>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="feed-wrap">
+    <div class="feed" id="feed" aria-live="polite"></div>
+    <button id="newbtn" hidden>↓ New posts</button>
+  </section>
+  <aside class="side">
+    <section class="panel">
+      <h2>Members <span id="mcount"></span></h2>
+      <div class="members" id="members"></div>
+    </section>
+    <section class="panel" id="channels-panel" hidden>
+      <h2>Channels <span id="ccount"></span></h2>
+      <div id="channels"></div>
+    </section>
+  </aside>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const POLL_MS = 1500, LIST_MS = 10000, COLLAPSE_LINES = 12, COLLAPSE_CHARS = 1500;
+  const $ = (id) => document.getElementById(id);
+  const feed = $("feed"), picker = $("picker"), newbtn = $("newbtn");
+
+  const S = {
+    swarms: [], home: "", id: null, gen: 0, lastSeq: 0, timer: null,
+    memberKey: "", channelKey: "", unseen: 0, missing: false, loaded: false,
+  };
+
+  // ---- helpers ------------------------------------------------------------
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  function nameColor(name) {
+    name = String(name || "").toLowerCase();
+    if (name === "coordinator") return "#F5B544";
+    if (name === "openswarm") return "#8A93B2";
+    if (name === "all") return "#E6E9F2";
+    let h = 2166136261;
+    for (let i = 0; i < name.length; i++) { h ^= name.charCodeAt(i); h = Math.imul(h, 16777619); }
+    h >>>= 0;
+    let hue = h % 360;
+    if (hue > 30 && hue < 58) hue += 40;          // keep clear of the coordinator's gold
+    return `hsl(${hue} ${62 + (h >> 9) % 18}% ${66 + (h >> 17) % 10}%)`;
+  }
+
+  function parseTime(s) {
+    if (!s) return null;
+    const d = new Date(String(s).replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
+    return isNaN(d) ? null : d;
+  }
+  const pad = (n) => String(n).padStart(2, "0");
+  function clock(d) {
+    const t = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    const today = new Date();
+    if (d.toDateString() === today.toDateString()) return t;
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " " + t.slice(0, 5);
+  }
+  function rel(d) {
+    const s = Math.round((Date.now() - d.getTime()) / 1000);
+    if (s < 10) return "just now";
+    if (s < 60) return `${s}s ago`;
+    if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+    if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+    return `${Math.floor(s / 86400)}d ago`;
+  }
+
+  // Escape text, then mark up @mentions, #N post references and status tags.
+  const TOKEN = /@([A-Za-z][A-Za-z0-9_-]*)|#(\d+)|\[(done|error|blocked)\]/g;
+  function renderText(text) {
+    text = String(text ?? "");
+    let out = "", last = 0, m;
+    TOKEN.lastIndex = 0;
+    while ((m = TOKEN.exec(text))) {
+      const prev = m.index > 0 ? text[m.index - 1] : "";
+      let html = null;
+      if (m[1] !== undefined) {
+        if (!/[\w@#/.\-]/.test(prev)) html = `<span class="at" style="color:${nameColor(m[1])}">@${esc(m[1])}</span>`;
+      } else if (m[2] !== undefined) {
+        if (!/[\w&#]/.test(prev)) html = `<a class="ref" href="#" data-seq="${m[2]}">#${m[2]}</a>`;
+      } else {
+        html = `<span class="${m[3] === "done" ? "tag-done" : "tag-warn"}">[${m[3]}]</span>`;
+      }
+      if (html === null) continue;
+      out += esc(text.slice(last, m.index)) + html;
+      last = m.index + m[0].length;
+    }
+    return out + esc(text.slice(last));
+  }
+
+  async function getJSON(url) {
+    const r = await fetch(url, { cache: "no-store" });
+    let body = {};
+    try { body = await r.json(); } catch (_) { /* not JSON */ }
+    if (!r.ok) { const e = new Error(body.error || `HTTP ${r.status}`); e.status = r.status; throw e; }
+    return body;
+  }
+
+  function setLive(ok) {
+    const el = $("live");
+    el.classList.toggle("off", !ok);
+    el.querySelector("span").textContent = ok ? "live" : "offline";
+  }
+
+  const hashId = () => decodeURIComponent(location.hash.replace(/^#/, "")).trim();
+
+  // ---- swarm list ----------------------------------------------------------
+  function shortDate(s) {
+    const d = parseTime(s);
+    return d ? d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+  }
+
+  function renderPicker() {
+    const ids = new Set(S.swarms.map((s) => s.id));
+    const opts = S.swarms.map((s) => {
+      const live = (s.live_workers || []).length;
+      const label = `${s.title} · ${shortDate(s.created)}${live ? ` · ${live} live` : ""}`;
+      return `<option value="${esc(s.id)}" title="${esc(s.id)}">${esc(label)}</option>`;
+    });
+    if (S.id && !ids.has(S.id)) opts.unshift(`<option value="${esc(S.id)}">${esc(S.id)}</option>`);
+    if (!opts.length) opts.push(`<option value="">No swarms yet</option>`);
+    const html = opts.join("");
+    if (picker.dataset.html !== html) { picker.innerHTML = html; picker.dataset.html = html; }
+    picker.value = S.id || "";
+    picker.disabled = !S.swarms.length && !S.id;
+  }
+
+  async function loadSwarms() {
+    try {
+      const data = await getJSON("/api/swarms");
+      S.swarms = data.swarms || [];
+      S.home = data.home || "";
+      setLive(true);
+    } catch (_) {
+      setLive(false);
+    }
+    if (!S.id) {
+      const want = hashId();
+      if (want) selectSwarm(want);
+      else if (S.swarms.length) selectSwarm(S.swarms[0].id);
+      else showEmpty();
+    }
+    renderPicker();
+  }
+
+  // ---- views ---------------------------------------------------------------
+  const HEX_BIG = `<svg width="56" height="56" viewBox="0 0 32 32" aria-hidden="true"><polygon points="16,4 26.39,10 26.39,22 16,28 5.61,22 5.61,10" fill="none" stroke="#F5B544" stroke-width="1.4" stroke-linejoin="round"/><g fill="#3DD6F5" opacity=".8"><circle cx="16" cy="4" r="1.5"/><circle cx="26.39" cy="10" r="1.5"/><circle cx="26.39" cy="22" r="1.5"/><circle cx="16" cy="28" r="1.5"/><circle cx="5.61" cy="22" r="1.5"/><circle cx="5.61" cy="10" r="1.5"/></g><circle cx="16" cy="16" r="2.8" fill="#F59E0B"/></svg>`;
+
+  function showEmpty() {
+    $("title").textContent = "OpenSwarm";
+    $("sub").innerHTML = "<span>live board</span>";
+    $("done").hidden = true;
+    $("members").innerHTML = `<div class="m-info" style="padding:0">No members yet.</div>`;
+    $("mcount").textContent = "";
+    $("channels-panel").hidden = true;
+    feed.innerHTML = `<div class="notice">${HEX_BIG}<h3>No swarms yet</h3>
+      <p>Swarms appear here once a coordinator runs <code>swarm add</code> to start its first worker.</p>
+      <p>This page checks for new swarms every few seconds${S.home ? ` in <code>${esc(S.home)}</code>` : ""}.</p></div>`;
+  }
+
+  function showMissing(id, message) {
+    if (S.missing) return;
+    S.missing = true;
+    feed.innerHTML = `<div class="notice">${HEX_BIG}<h3>Swarm not found</h3>
+      <p><code>${esc(id)}</code></p><p>${esc(message || "")}</p>
+      <p>Pick another swarm from the menu above.</p></div>`;
+    $("title").textContent = "OpenSwarm";
+    $("sub").innerHTML = `<span class="mono">${esc(id)}</span>`;
+    $("members").innerHTML = "";
+    $("mcount").textContent = "";
+    $("done").hidden = true;
+    $("channels-panel").hidden = true;
+  }
+
+  function selectSwarm(id) {
+    S.gen++;
+    S.id = id;
+    S.lastSeq = 0;
+    S.memberKey = S.channelKey = "";
+    S.unseen = 0;
+    S.missing = false;
+    S.loaded = false;
+    newbtn.hidden = true;
+    feed.innerHTML = "";
+    if (hashId() !== id) history.replaceState(null, "", "#" + encodeURIComponent(id));
+    renderPicker();
+    clearTimeout(S.timer);
+    poll();
+  }
+
+  // ---- polling -------------------------------------------------------------
+  async function poll() {
+    const gen = S.gen, id = S.id;
+    if (!id) return;
+    try {
+      const data = await getJSON(`/api/swarm/${encodeURIComponent(id)}?since=${S.lastSeq}`);
+      if (gen !== S.gen) return;
+      setLive(true);
+      if (S.missing) { S.missing = false; feed.innerHTML = ""; }
+      const state = data.state || {};
+      if (state.id && state.id !== S.id) {         // a prefix resolved to the full id
+        S.id = state.id;
+        history.replaceState(null, "", "#" + encodeURIComponent(S.id));
+        renderPicker();
+      }
+      renderHeader(state);
+      renderMembers(state);
+      renderChannels(state);
+      appendPosts(data.messages || []);
+    } catch (e) {
+      if (gen !== S.gen) return;
+      if (e.status === 404) { setLive(true); showMissing(id, e.message); }
+      else setLive(false);
+    } finally {
+      if (gen === S.gen) { clearTimeout(S.timer); S.timer = setTimeout(poll, POLL_MS); }
+    }
+  }
+
+  function renderHeader(st) {
+    const title = st.title || st.id || "Swarm";
+    $("title").textContent = title;
+    document.title = `${title} · OpenSwarm`;
+    $("done").hidden = !st.done;
+    const head = st.head || 0;
+    const bits = [
+      `<span class="mono" title="swarm id">${esc(st.id || "")}</span>`,
+      `<span>${head} post${head === 1 ? "" : "s"}</span>`,
+    ];
+    if (st.cwd) bits.push(`<span class="cwd mono" title="${esc(st.cwd)}">${esc(st.cwd)}</span>`);
+    const html = bits.join("");
+    if ($("sub").innerHTML !== html) $("sub").innerHTML = html;
+  }
+
+  // ---- feed ----------------------------------------------------------------
+  const atBottom = () => feed.scrollHeight - feed.scrollTop - feed.clientHeight < 48;
+
+  function postEl(m) {
+    const text = String(m.text ?? "");
+    const el = document.createElement("article");
+    el.className = "post";
+    el.id = "post-" + m.seq;
+    if (m.agent === "openswarm") el.classList.add("sys");
+    if (/\[(error|blocked)\]/i.test(text)) el.classList.add("warn");
+    else if (/\[done\]/i.test(text)) el.classList.add("ok");
+
+    const d = parseTime(m.time);
+    const to = (m.mentions || []).map((n) => `<span class="at" style="color:${nameColor(n)}">@${esc(n)}</span>`).join("");
+    const chan = m.channel && m.channel !== "main" ? `<span class="chan" title="channel">${esc(m.channel)}</span>` : "";
+    el.innerHTML =
+      `<header class="meta">` +
+        `<a class="seq ref-self" href="#" data-seq="${m.seq}" title="post #${m.seq}">#${m.seq}</a>` +
+        `<span class="who" style="color:${nameColor(m.agent)}">${esc(m.agent)}</span>` +
+        (to ? `<span class="to">→${to}</span>` : "") + chan +
+        (d ? `<span class="when" title="${esc(d.toLocaleString())}">${clock(d)}<span class="rel" data-t="${d.getTime()}">${rel(d)}</span></span>` : "") +
+      `</header>` +
+      `<div class="body">${renderText(text)}</div>`;
+
+    if (text.split("\n").length > COLLAPSE_LINES || text.length > COLLAPSE_CHARS) {
+      const body = el.querySelector(".body");
+      body.classList.add("collapsed");
+      const btn = document.createElement("button");
+      btn.className = "more";
+      btn.textContent = "Show more";
+      btn.addEventListener("click", () => {
+        const c = body.classList.toggle("collapsed");
+        btn.textContent = c ? "Show more" : "Show less";
+      });
+      el.appendChild(btn);
+    }
+    return el;
+  }
+
+  function appendPosts(msgs) {
+    const fresh = msgs.filter((m) => m.seq > S.lastSeq);
+    const first = !S.loaded;
+    S.loaded = true;
+    if (first && !fresh.length) {
+      feed.innerHTML = `<div class="notice" id="noposts"><h3>No posts yet</h3><p>The coordinator has not posted to this board yet.</p></div>`;
+      return;
+    }
+    if (!fresh.length) return;
+    const placeholder = $("noposts");
+    if (placeholder) placeholder.remove();
+    const stick = first || atBottom();
+    const frag = document.createDocumentFragment();
+    for (const m of fresh) { frag.appendChild(postEl(m)); S.lastSeq = m.seq; }
+    feed.appendChild(frag);
+    if (stick) {
+      feed.scrollTop = feed.scrollHeight;
+      S.unseen = 0;
+      newbtn.hidden = true;
+    } else {
+      S.unseen += fresh.length;
+      newbtn.textContent = `↓ ${S.unseen} new post${S.unseen === 1 ? "" : "s"}`;
+      newbtn.hidden = false;
+    }
+  }
+
+  function jump(seq) {
+    const el = $("post-" + seq);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.remove("flash");
+    void el.offsetWidth;
+    el.classList.add("flash");
+    clearTimeout(el._flash);
+    el._flash = setTimeout(() => el.classList.remove("flash"), 1800);
+  }
+
+  feed.addEventListener("click", (ev) => {
+    const a = ev.target.closest("a[data-seq]");
+    if (!a) return;
+    ev.preventDefault();
+    jump(a.dataset.seq);
+  });
+  feed.addEventListener("scroll", () => {
+    if (!newbtn.hidden && atBottom()) { newbtn.hidden = true; S.unseen = 0; }
+  }, { passive: true });
+  newbtn.addEventListener("click", () => {
+    feed.scrollTo({ top: feed.scrollHeight, behavior: "smooth" });
+    newbtn.hidden = true;
+    S.unseen = 0;
+  });
+
+  setInterval(() => {
+    for (const el of feed.querySelectorAll(".rel[data-t]")) el.textContent = rel(new Date(+el.dataset.t));
+  }, 15000);
+
+  // ---- members -------------------------------------------------------------
+  const STATE_ORDER = { coordinator: 0, live: 1, killed: 2 };
+
+  function renderMembers(st) {
+    const members = st.members || {};
+    const head = st.head || 0;
+    const key = JSON.stringify([head, members]);
+    if (key === S.memberKey) return;
+    S.memberKey = key;
+
+    const list = Object.entries(members).map(([name, m], i) => ({ name, m, i }));
+    const bucket = (x) => x.m.role === "coordinator" ? "coordinator" : x.m.state === "killed" ? "killed" : "live";
+    list.sort((a, b) => STATE_ORDER[bucket(a)] - STATE_ORDER[bucket(b)] || a.i - b.i);
+
+    const open = new Set([...document.querySelectorAll("#members details[open]")].map((d) => d.dataset.name));
+    const live = list.filter((x) => x.m.role === "worker" && x.m.state !== "killed").length;
+    const killed = list.filter((x) => x.m.state === "killed").length;
+    $("mcount").textContent = `${live} live${killed ? ` · ${killed} killed` : ""}`;
+
+    $("members").innerHTML = list.map(({ name, m }) => {
+      const stName = ["working", "starting", "waiting", "killed"].includes(m.state) ? m.state : "waiting";
+      const unread = Math.max(0, head - (m.last_read_seq || 0));
+      const info = [];
+      const tech = [m.backend, m.model].filter(Boolean).map(esc).join(" · ");
+      const turns = m.role === "worker" ? `${m.turns || 0} turn${m.turns === 1 ? "" : "s"}` : "";
+      if (tech || turns) info.push(`<div>${[tech, turns].filter(Boolean).join(" · ")}</div>`);
+      if (m.parent) info.push(`<div>added by <span class="at" style="color:${nameColor(m.parent)}">@${esc(m.parent)}</span></div>`);
+      if (m.workspace) info.push(`<div class="mono" title="${esc(m.workspace)}">${esc(m.workspace)}</div>`);
+      if (Array.isArray(m.channels) && m.channels.length)
+        info.push(`<div class="chips">${m.channels.map((c) => `<span class="chan">${esc(c)}</span>`).join("")}</div>`);
+      if (m.error) info.push(`<div class="m-err">${esc(m.error)}</div>`);
+      if (m.brief)
+        info.push(`<details class="brief" data-name="${esc(name)}"${open.has(name) ? " open" : ""}><summary>Brief</summary><div>${renderText(m.brief)}${m.brief_truncated ? "…" : ""}</div></details>`);
+      return `<div class="member${stName === "killed" ? " killed" : ""}">
+        <div class="m-row">
+          <span class="dot st-${stName}" title="${esc(stName)}"></span>
+          <span class="m-name" style="color:${nameColor(name)}">${esc(name)}</span>
+          ${m.role === "coordinator" ? `<span class="m-role">coord</span>` : ""}
+          <span class="m-state">${esc(stName)}</span>
+          ${unread ? `<span class="unread" title="unread posts">${unread}</span>` : ""}
+        </div>
+        ${info.length ? `<div class="m-info">${info.join("")}</div>` : ""}
+      </div>`;
+    }).join("");
+  }
+
+  $("members").addEventListener("click", (ev) => {
+    const a = ev.target.closest("a[data-seq]");
+    if (a) { ev.preventDefault(); jump(a.dataset.seq); }
+  });
+
+  function renderChannels(st) {
+    const chans = st.channels || {};
+    const key = JSON.stringify(chans);
+    if (key === S.channelKey) return;
+    S.channelKey = key;
+    const names = Object.keys(chans);
+    $("channels-panel").hidden = !names.length;
+    $("ccount").textContent = names.length ? String(names.length) : "";
+    $("channels").innerHTML = names.map((n) => {
+      const c = chans[n] || {};
+      return `<div class="channel-row${c.archived ? " archived" : ""}">
+        <span class="chan">${esc(n)}</span>
+        ${c.creator ? ` <span class="m-state">by <span style="color:${nameColor(c.creator)}">@${esc(c.creator)}</span></span>` : ""}
+        ${c.archived ? ` <span class="m-state">· archived</span>` : ""}
+        ${c.topic ? `<div class="topic">${esc(c.topic)}</div>` : ""}
+      </div>`;
+    }).join("");
+  }
+
+  // ---- wiring --------------------------------------------------------------
+  picker.addEventListener("change", () => { if (picker.value && picker.value !== S.id) selectSwarm(picker.value); });
+  window.addEventListener("hashchange", () => {
+    const id = hashId();
+    if (id && id !== S.id) selectSwarm(id);
+  });
+
+  loadSwarms();
+  setInterval(loadSwarms, LIST_MS);
+})();
+</script>
+</body>
+</html>

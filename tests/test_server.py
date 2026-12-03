@@ -1,0 +1,138 @@
+import asyncio
+import json
+import subprocess
+
+import pytest
+
+import openswarm.server as server_mod
+from openswarm.backends import BACKENDS
+from openswarm.store import Swarm, addressed_to, visible, wake_trigger
+
+
+@pytest.fixture(autouse=True)
+def env(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENSWARM_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("OPENSWARM_BACKEND", "claude")
+    for key in ("OPENSWARM_DIR", "OPENSWARM_MEMBER", "OPENSWARM_SWARM"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setattr(server_mod, "ensure_daemon", lambda swarm: None)
+    for be in BACKENDS.values():
+        monkeypatch.setattr(be, "available", lambda: True)
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def call(mcp, tool, **args):
+    result = asyncio.run(mcp.call_tool(tool, args))
+    blocks = result[0] if isinstance(result, tuple) else result
+    text = blocks[0].text
+    try:
+        return json.loads(text)
+    except ValueError:
+        return text
+
+
+def as_worker(monkeypatch, swarm, name):
+    monkeypatch.setenv("OPENSWARM_DIR", str(swarm.dir))
+    monkeypatch.setenv("OPENSWARM_MEMBER", name)
+    return server_mod.build_server()
+
+
+def test_batch_add_kill_group_and_model(env):
+    mcp = server_mod.build_server()
+    out = call(mcp, "swarm", action="add", name="tester", brief="Test your slice.", tasks=["api", "ui", "cli"])
+    assert [w["name"] for w in out["workers"]] == ["tester-1", "tester-2", "tester-3"]
+    swarm = Swarm.find(out["swarm_id"])
+    texts = [m["text"] for m in swarm.messages(0)]
+    assert texts[1].startswith("@tester-2 Test your slice.") and texts[1].endswith("Your slice: ui")
+    assert addressed_to("tester-3", "@tester run everything")
+
+    out = call(mcp, "swarm", action="model", name="tester", model="sonnet")
+    assert out["names"] == ["tester-1", "tester-2", "tester-3"]
+    assert swarm.read_state()["members"]["tester-1"]["model"] == "sonnet"
+
+    out = call(mcp, "swarm", action="kill", name="tester")
+    assert {m["state"] for n, m in swarm.read_state()["members"].items() if n != "coordinator"} == {"killed"}
+
+
+def test_worker_helpers_and_permissions(env, monkeypatch):
+    coord = server_mod.build_server()
+    out = call(coord, "swarm", action="add", name="lead", brief="Own the parser.")
+    call(coord, "swarm", action="add", name="other", brief="Own the docs.")
+    swarm = Swarm.find(out["swarm_id"])
+
+    lead = as_worker(monkeypatch, swarm, "lead")
+    out = call(lead, "swarm", action="add", name="helper", brief="Write the lexer tests.")
+    member = swarm.read_state()["members"]["helper"]
+    assert member["parent"] == "lead" and member["backend"] == "claude"
+    with pytest.raises(Exception):
+        asyncio.run(lead.call_tool("swarm", {"action": "kill", "name": "other"}))
+    with pytest.raises(Exception):
+        asyncio.run(lead.call_tool("swarm", {"action": "title", "title": "mine"}))
+    assert call(lead, "swarm", action="kill", name="helper")["names"] == ["helper"]
+
+
+def test_channels_view_and_wakeups(env, monkeypatch):
+    coord = server_mod.build_server()
+    call(coord, "swarm", action="add", name="seed", brief="x")
+    swarm = Swarm.find(Swarm.list_all()[0]["id"])
+    call(coord, "swarm", action="channel", op="create", channel="parser", topic="lexer and parser")
+    call(coord, "swarm", action="add", name="lexer", brief="Own the lexer.", channels=["parser"])
+    call(coord, "swarm", action="add", name="docs", brief="Own the docs.")
+    brief = swarm.messages(0)[-2]
+    assert brief["channel"] == "parser" and brief["text"].startswith("@lexer")
+
+    lexer = as_worker(monkeypatch, swarm, "lexer")
+    posted = call(lexer, "post_message", text="token table is ready")
+    assert posted["channel"] == "parser"
+    state = swarm.read_state()
+    msg = swarm.messages(0)[-1]
+    assert not visible(msg, state["members"]["docs"].get("channels", []))
+    assert visible(msg, [], everything=True)
+
+    docs = as_worker(monkeypatch, swarm, "docs")
+    assert all(m.get("channel", "main") == "main" for m in call(docs, "read_board", since=0)["messages"])
+    call(docs, "post_message", text="@#parser is the AST stable?", channel="main")
+    assert wake_trigger("lexer", swarm.read_state()["members"]["lexer"], swarm.messages(0)) == swarm.read_state()["head"]
+
+    call(coord, "swarm", action="channel", op="archive", channel="parser")
+    with pytest.raises(Exception):
+        asyncio.run(lexer.call_tool("post_message", {"text": "late", "channel": "parser"}))
+
+
+def test_park_clamps_since_and_refuses_with_pending(env, monkeypatch):
+    coord = server_mod.build_server()
+    out = call(coord, "swarm", action="add", name="w", brief="x")
+    swarm = Swarm.find(out["swarm_id"])
+    worker = as_worker(monkeypatch, swarm, "w")
+    assert "Parked" in call(worker, "swarm_wait", since=999)
+    assert swarm.read_state()["members"]["w"]["wait_since"] == swarm.read_state()["head"]
+    call(coord, "post_message", text="@w next step")
+    out = call(worker, "swarm_wait", since=1)
+    assert out["status"].startswith("not parked")
+
+
+def test_worktree_workspace(env):
+    repo = env / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    (repo / "a.txt").write_text("a")
+    subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", "add", "."], cwd=repo, check=True)
+    subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init"], cwd=repo, check=True)
+    coord = server_mod.build_server()
+    out = call(coord, "swarm", action="add", name="author", brief="x", cwd=str(repo), workspace="worktree")
+    worker = out["workers"][0]
+    assert worker["branch"].startswith("openswarm/") and (env / worker["cwd"] / "a.txt").exists()
+    out = call(coord, "swarm", action="add", name="other", brief="x", cwd=str(repo), workspace="clone")
+    assert (env / out["workers"][0]["cwd"] / ".git").is_dir()
+
+
+def test_coordinator_wait_reports_idle(env, monkeypatch):
+    monkeypatch.setattr(server_mod, "IDLE_CONFIRM_SECONDS", 0.1)
+    coord = server_mod.build_server()
+    out = call(coord, "swarm", action="add", name="w", brief="x")
+    swarm = Swarm.find(out["swarm_id"])
+    swarm.update_member("w", state="waiting")
+    swarm.post("w", "result nobody was told about")
+    out = call(coord, "swarm_wait", since=1, timeout=5)
+    assert out["status"].startswith("[idle]") and out["messages"][-1]["text"] == "result nobody was told about"

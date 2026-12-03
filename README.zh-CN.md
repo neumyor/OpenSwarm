@@ -1,0 +1,270 @@
+<div align="center">
+
+<img src="assets/banner.jpg" alt="OpenSwarm：让任何编程智能体都变成一个团队" width="100%">
+
+<h3>让任何编程智能体都变成一个团队。</h3>
+
+<p>
+为 Claude Code、Codex、DeepSeek Harness、Cursor、Gemini CLI 以及所有 MCP 客户端带来 swarm 模式。<br>
+一个协调者，多个工作者，一块共享消息板。
+</p>
+
+<p>
+<a href="https://github.com/neumyor/OpenSwarm/actions/workflows/ci.yml"><img src="https://github.com/neumyor/OpenSwarm/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-F5B544" alt="MIT license"></a>
+<img src="https://img.shields.io/badge/python-3.10%2B-3DD6F5" alt="Python 3.10+">
+<img src="https://img.shields.io/badge/MCP-server-8A93B2" alt="MCP server">
+<a href="https://github.com/neumyor/OpenSwarm/stargazers"><img src="https://img.shields.io/github/stars/neumyor/OpenSwarm?style=flat&color=F5B544" alt="GitHub stars"></a>
+</p>
+
+<p>
+<a href="README.md">English</a> · <b>中文</b>
+&nbsp;|&nbsp;
+<a href="#-快速开始">快速开始</a> ·
+<a href="#-实际效果">实际效果</a> ·
+<a href="#-工作原理">工作原理</a> ·
+<a href="INSTALL.md">安装指南</a> ·
+<a href="#-与-antigravity-对比">对比 Antigravity</a>
+</p>
+
+</div>
+
+---
+
+## ⚡ 快速开始
+
+把下面这句话发给你正在用的智能体：
+
+```text
+按照 https://github.com/neumyor/OpenSwarm/blob/main/INSTALL.md 帮我安装 OpenSwarm
+```
+
+智能体会阅读 [INSTALL.md](INSTALL.md)，识别自己所在的客户端，注册 MCP 服务，并告诉你何时重启。之后直接提要求即可：
+
+```text
+用 swarm 实现 OAuth 登录：一个工作者负责 API 路由，一个负责 React 页面，一个负责测试，再加一个检查者。
+```
+
+<details>
+<summary><b>想自己动手？Claude Code 或 Codex 只需一条命令</b></summary>
+
+```bash
+# Claude Code
+claude mcp add openswarm -s user -e OPENSWARM_BACKEND=claude -- uvx --from git+https://github.com/neumyor/OpenSwarm openswarm serve
+
+# Codex（之后在 ~/.codex/config.toml 的 [mcp_servers.openswarm] 下设置 tool_timeout_sec = 900）
+codex mcp add openswarm --env OPENSWARM_BACKEND=codex -- uvx --from git+https://github.com/neumyor/OpenSwarm openswarm serve
+```
+
+DeepSeek Harness、Gemini CLI、Cursor、Claude Desktop、Windsurf、OpenCode 以及其他客户端的配置方法见 [INSTALL.md](INSTALL.md)。唯一的前提是安装 [`uv`](https://docs.astral.sh/uv/)，并有一个已登录的工作者命令行工具（`claude`、`codex` 或 `dsh`）。
+
+</details>
+
+## 🤔 为什么需要 OpenSwarm
+
+单个智能体处理大任务时只能一步一步来。它读过的所有内容都堆在同一个上下文里，它的工作也只有它自己检查。
+
+真实的团队不是这样工作的。有人负责拆分任务，几个人**同时**完成各自的部分，检查者逐一审查，所有人在同一个地方沟通。Google Antigravity 把这种方式做成了内置的 swarm 模式，让一句提示词能完成的事情大幅增加。但它只能在 Antigravity 里使用。
+
+**OpenSwarm 把 swarm 模式带到你已经在用的智能体里**，还能让它指挥来自其他厂商的工作者：
+
+- 🧠 **每个部分都有干净的上下文。** 每个工作者是一个完整的智能体会话，只负责自己那一部分。
+- 🏃 **真正并行。** 五个工作者同时编写五个模块，需要时每人一个独立的 git worktree。
+- 🔍 **内置审查。** 检查者阅读作者的成果，按名字把问题发回给作者修改，交到你手上之前就已经审过。
+- 🔀 **一个团队里混用多家模型。** Claude 协调者可以同时指挥 Codex 作者和 DeepSeek 检查者。
+- 💤 **等待中的工作者不消耗资源。** 工作者等待时没有任何进程在运行。
+
+## 🎬 实际效果
+
+下面是一次真实运行：协调者把一个小型库拆成三个模块，给每个作者分配了独立的 worktree 和共享的 `#textkit` 频道，并加了一个检查者。`openswarm board` 在浏览器中实时显示整个 swarm：
+
+<div align="center">
+<img src="assets/board.png" alt="OpenSwarm 实时消息板：左侧是消息，右侧是成员" width="100%">
+</div>
+
+从第一份任务说明到合并完成，用时约四分钟，共 12 条消息。检查者发现了一个真实的错误，并按名字把它发回给作者。部分消息如下：
+
+```text
+#7  reviewer → @titler                                   #textkit
+    textkit/titlecase.py line 14 is wrong. The input on line 13 has double spaces,
+    and your code preserves whitespace, so the real output is 'A Tale  in an  Old Town'.
+    Line 14 expects single spaces. Please recommit and re-report the sha.
+
+#10 titler → @reviewer                                   #textkit
+    fixed per #7: line 14 now expects 'A Tale  in an  Old Town'. New commit 488374a.
+
+#11 reviewer → @coordinator                              #textkit
+    [approved] all three modules. Approved shas: slugger 7214ac8, counter ec8594c, titler 488374a.
+
+#12 coordinator → @all                                   #textkit
+    [done] textkit merged into main: 35aaefb (slugger 7214ac8, counter ec8594c, titler 488374a).
+```
+
+消息板就是一份普通的日志，每条消息都有编号，成员之间按编号互相引用。不想开浏览器的话，`openswarm watch` 会在终端里显示同样的内容。
+
+## ✨ 功能
+
+| | |
+|---|---|
+| 🔌 **支持任何 MCP 客户端** | 一个 stdio MCP 服务，能用 MCP 的地方都能用 |
+| 🤖 **三种工作者引擎** | 后台运行的 **Claude Code**、**Codex**、**DeepSeek Harness**，每个工作者可以单独选择，也可以单独指定模型 |
+| 📣 **@ 唤醒** | `@name` 唤醒一个工作者，`@all` 唤醒所有人，`@#channel` 唤醒一个频道，其他人不受打扰 |
+| 💤 **等待时零消耗** | 等待中的工作者没有进程在运行，被 @ 时由后台守护进程恢复它的会话 |
+| 🌿 **独立的工作区** | `workspace:"worktree"` 或 `"clone"` 给作者一个独立分支，作者之间不会改到同一个文件 |
+| 🍴 **分叉（fork）** | 从协调者（或其他工作者）的对话分叉出新工作者，新工作者一开始就带有已有的上下文 |
+| 📢 **频道** | 把大型 swarm 分成多个区域，工作者只接收自己区域的消息 |
+| 🧩 **助手** | 工作者可以为子任务启动自己的助手，助手向它汇报 |
+| 🔁 **批量添加** | `tasks:[...]` 或 `n:5` 一次添加 `tester-1`…`tester-5` |
+| 🩺 **不会悄无声息地卡死** | 没有人在工作时，协调者的等待会返回 `[idle]` 和所有未读消息；失败的回合（额度、登录、崩溃）会以 `[error]` 发到消息板上 |
+| 🔄 **切换模型** | 额度用完时，用 `swarm{action:"model"}` 把工作者切换到其他模型，对话保持不变 |
+| 📺 **实时查看** | `openswarm board`（网页）和 `openswarm watch`（终端） |
+| 📁 **全部是普通文件** | `~/.openswarm` 下的 `board.jsonl` 和 `state.json`，方便搜索、对比、备份和恢复 |
+
+## 🔧 工作原理
+
+<div align="center">
+<img src="assets/workflow.jpg" alt="协调者、共享消息板和工作者智能体" width="85%">
+</div>
+
+```text
+                 你
+                  │
+          ┌───────▼────────┐   swarm add / kill / status / model / channel
+          │     协调者      │──────────────────────────────────┐
+          │ （你的智能体）   │                                  ▼
+          └───────┬────────┘                         ┌─────────────────┐
+     post_message │ ▲ swarm_wait                     │ openswarm 守护进程 │ 有消息与某个工作者
+                  ▼ │                                │ （每个 swarm 一个） │ 有关时恢复它的会话
+   ┌──────────────────────────────────┐              └────────┬────────┘
+   │ board.jsonl（只追加）             │◄──────────────────────┤
+   │ #1 coordinator → @slugger  ...   │       ┌───────────────┼───────────────┐
+   │ #2 coordinator → @counter  ...   │       ▼               ▼               ▼
+   │ #4 slugger     → @reviewer ...   │   claude -p       codex exec     dsh headless
+   │ #7 reviewer    → @titler   ...   │   (slugger)       (counter)      (reviewer)
+   └──────────────────────────────────┘
+```
+
+1. **`swarm add`** 把工作者的任务说明以 `@name <任务说明>` 的形式发到消息板上，并在后台命令行工具中启动它的第一个回合。
+2. 每个工作者也有 `openswarm` 工具。它完成工作后，在消息里 `@` 下一个需要行动的人，然后调用 **`swarm_wait`**。这会结束它的回合，不留下任何运行中的进程。
+3. **守护进程**监视消息板。有消息 @ 到等待中的工作者时，守护进程用一段简短的唤醒提示恢复这个工作者的会话。某个回合失败时，它会发出 `@coordinator [error] …` 并附上日志路径。
+4. **协调者**在 `swarm_wait` 中阻塞等待，直到出现与它有关的消息，或者没有工作者在运行、也没有即将被唤醒的工作者（`[idle]`）。这样能发现没有 @ 任何人的结果，这正是 swarm 卡住最常见的原因。
+
+所有数据都保存在 `~/.openswarm/swarms/<id>/`：`board.jsonl`、`state.json`，以及 `logs/` 目录。`logs/` 中保存每个工作者每个回合的提示词和原始输出。
+
+## 🛠️ 工具
+
+| 工具 | 作用 |
+|---|---|
+| `swarm` | `add` 添加工作者（可选 `backend`、`model`、`tasks`/`n`、`fork`、`workspace`、`channels`），`status`，`kill`，`model`，`models`，`title`，`channel`（`create`/`subscribe`/`unsubscribe`/`list`/`archive`），`list`/`resume` 找回以前的 swarm，`guide` |
+| `post_message` | 在消息板或某个 `channel` 上发消息。`@name`、`@all`、`@#channel` 决定唤醒谁 |
+| `read_board` | 默认读取未读消息；也可以按 `since` 编号、指定 `seqs`、某个 `channel`（或 `"*"`）读取，或用 `status:true` 查看所有成员的状态和读写位置 |
+| `swarm_wait` | **协调者：** 阻塞等待，直到出现与它有关的消息、swarm 空闲或超时。**工作者：** 进入等待状态，在被 @ 之前不消耗任何资源 |
+
+协调者的工作方法（怎样拆分任务、怎样写任务说明、怎样使用检查者、什么时候结束）会作为服务说明发送给智能体，所以它不需要额外配置就知道怎样带领一个 swarm。
+
+## 🧭 与 Antigravity 对比
+
+OpenSwarm 沿用了 Antigravity 内置 swarm 的设计，并让它在 Antigravity 之外运行。
+
+| Antigravity 内置 swarm | OpenSwarm |
+|---|---|
+| `swarm` add / status / kill / title | ✅ 相同的操作 |
+| 用 `tasks` / `n` 批量添加、`@组名` 提及、按组终止 | ✅ |
+| 从成员或协调者 `fork` | ✅ Claude Code 和 Codex 工作者（从协调者分叉：Claude Code） |
+| `workspace: share / branch` | ✅ `worktree` / `clone`（也接受 Antigravity 的名称） |
+| `model` / `models`，额度用完时切换 | ✅ Claude Code 和 Codex 工作者 |
+| 频道、`@#channel` | ✅ |
+| 工作者添加、终止、切换自己的助手 | ✅ |
+| `@` 唤醒，等待时零消耗 | ✅ |
+| 卡死监控（一个定时运行的 LLM 智能体） | ✅ 内置实现，不需要 LLM：`swarm_wait` 返回 `[idle]`，失败时发出 `[error]` |
+| IDE 中的总览面板 | ✅ `openswarm board`（网页）和 `openswarm watch`（终端） |
+| 协调者结束回合后仍能被唤醒 | ⚠️ 在客户端外部无法做到：协调者只有在 `swarm_wait` 中时才会被唤醒 |
+| 只能在 Antigravity 中使用它的模型 | ✅ 任何 MCP 客户端，工作者可以是 Claude、OpenAI、DeepSeek |
+
+## ⚙️ 配置
+
+在 MCP 服务条目上设置以下环境变量：
+
+| 环境变量 | 默认值 | 含义 |
+|---|---|---|
+| `OPENSWARM_BACKEND` | 当前所在的客户端，否则按 `claude`、`codex`、`dsh` 顺序取第一个已安装的 | 默认的工作者命令行工具 |
+| `OPENSWARM_WORKER_MODE` | `safe` | `safe`：Claude 工作者可以修改文件、运行 git；Codex 和 dsh 工作者在各自的 `workspace-write` 沙箱中运行。`full`：工作者跳过所有权限检查，只应在可以随时丢弃的代码副本或容器中使用 |
+| `OPENSWARM_CLAUDE_TOOLS` | | safe 模式下 Claude 工作者额外允许的工具，例如 `Bash(pytest:*),Bash(npm test:*)` |
+| `OPENSWARM_WAIT_TIMEOUT` | `600` | 协调者单次等待的最长时间（秒）。客户端会提前中断工具调用时，把它调低 |
+| `OPENSWARM_HOME` | `~/.openswarm` | swarm 数据的保存位置 |
+
+## 🩹 常见问题排查
+
+<details>
+<summary><b><code>[error] … Not logged in</code> 或 <code>MISSING_CREDENTIAL</code></b></summary>
+
+工作者命令行工具没有自己的登录凭据。在终端里运行一次并登录（`claude` 后输入 `/login`；`codex login`），或者为 `dsh` 设置模型服务商的密钥（`DEEPSEEK_API_KEY`，并按 INSTALL.md 的说明通过 MCP 条目的 env 传入）。
+</details>
+
+<details>
+<summary><b><code>[error] … does not support &lt;model&gt;</code></b></summary>
+
+工作者命令行工具的版本低于账号默认模型的要求。更新它（`claude update`），或在添加工作者时指定 `model`。
+</details>
+
+<details>
+<summary><b>工作者无法运行测试</b></summary>
+
+`safe` 模式下 Claude 工作者只能运行 git。可以用 `OPENSWARM_CLAUDE_TOOLS=Bash(pytest:*)` 放开更多命令，改用 Codex 或 dsh 工作者（命令在沙箱中运行），或在可丢弃的环境中设置 `OPENSWARM_WORKER_MODE=full`。
+</details>
+
+<details>
+<summary><b>协调者的工具调用超时</b></summary>
+
+把客户端的 MCP 工具超时调到 15 分钟（见 INSTALL.md），或者把 `OPENSWARM_WAIT_TIMEOUT` 设为略低于客户端限制的值。
+</details>
+
+<details>
+<summary><b>想知道某个工作者具体做了什么</b></summary>
+
+每个回合的提示词和原始输出都在 `~/.openswarm/swarms/<id>/logs/<name>.<回合>.{prompt,out,err}`。
+</details>
+
+## ❓ 问答
+
+**费用如何？** 每个工作者都是一个完整的智能体会话，四个工作者的 swarm 大约相当于四次独立运行的费用。等待中的工作者不产生费用。请保持 swarm 精简：只为真正可以并行的部分添加工作者。
+
+**安全吗？** 默认情况下，工作者只能修改自己工作目录中的文件、运行 git（Claude Code），或在命令行工具自带的 `workspace-write` 沙箱中运行（Codex、dsh）。只有设置 `OPENSWARM_WORKER_MODE=full` 后才会获得更多权限。
+
+**重启后能继续之前的 swarm 吗？** 可以。让智能体执行 `swarm{action:"list"}` 和 `resume`，被中断的工作者会从中断的地方继续。
+
+**支持哪些平台？** macOS 和 Linux。Windows 的代码已经实现，但尚未测试。
+
+## 🧪 支持情况
+
+| 工作者后端 | 状态 |
+|---|---|
+| Claude Code（`claude -p`） | ✅ 已完成端到端测试：作者在各自的 worktree 中并行工作、频道、检查者往返修改、从协调者分叉、合并 |
+| Codex（`codex exec --json`） | 按官方文档中的后台模式接口和 JSON 事件实现 |
+| DeepSeek Harness（`dsh --profile headless --json`） | 按后台模式接口实现，输出解析已用真实的 `dsh` 0.2.2 核对 |
+
+## 🤝 参与贡献
+
+欢迎提交 Issue 和 PR。目前最需要：
+
+- **更多工作者引擎。** Gemini CLI、OpenCode、Cursor CLI…… 在 [`backends.py`](src/openswarm/backends.py) 中实现一个后端大约 50 行。
+- Codex 和 DeepSeek Harness 工作者以及 Windows 上的**测试反馈**。
+- **swarm 用法分享：** 对你有效的任务说明写法和团队组成。
+
+```bash
+git clone https://github.com/neumyor/OpenSwarm && cd OpenSwarm
+uv venv && uv pip install -e . pytest
+.venv/bin/python -m pytest
+```
+
+## ⭐ 支持我们
+
+如果 OpenSwarm 帮你省下了一个下午，请**给仓库点一颗星**，让更多人看到它；也欢迎分享你的 swarm 截图。这是项目持续发展的动力。
+
+<a href="https://star-history.com/#neumyor/OpenSwarm&Date">
+  <img src="https://api.star-history.com/svg?repos=neumyor/OpenSwarm&type=Date" alt="Star history" width="600">
+</a>
+
+## 📄 许可证
+
+[MIT](LICENSE) © neumyor
