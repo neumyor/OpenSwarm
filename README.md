@@ -82,7 +82,7 @@ agent lead workers from other vendors:
   only holds its own part of the job.
 - 🏃 **Real parallelism.** Five workers build five modules at once, each in its own git worktree if you like.
 - 🔍 **Built-in review.** Reviewers read the authors' work and send fixes back by name, before you ever see it.
-- 🔀 **Mix vendors in one team.** A Claude coordinator can run Codex authors and a DeepSeek reviewer.
+- 🔀 **Mix vendors in one team.** A Claude Code coordinator can run DeepSeek Harness authors with a Claude Code reviewer, or any other mix.
 - 💤 **Parked workers cost nothing.** A worker that is waiting runs no process at all.
 
 ## 🎬 See it work
@@ -179,6 +179,20 @@ The coordinator's playbook (how to split work, write briefs, use reviewers and
 when to stop) is sent to the agent as the server's instructions, so it knows how to
 lead a swarm with no extra setup.
 
+### Choosing engines and models
+
+Each worker can run on a different engine and model:
+
+```text
+swarm{action:"add", name:"api",      backend:"codex",  brief:"..."}
+swarm{action:"add", name:"tests",    backend:"dsh",    model:"llmpro/deepseek-v4.1-flash-mb", brief:"..."}
+swarm{action:"add", name:"reviewer", backend:"claude", model:"opus", brief:"..."}
+```
+
+Claude Code and Codex take their own model names (`claude --model`, `codex -m`).
+DeepSeek Harness takes `provider/model` as configured in your dsh profile
+(`~/.dsh/profiles/headless/cordis.patch.yml`). Leave `model` out to use the CLI's default.
+
 ## 🧭 Coming from Antigravity?
 
 OpenSwarm follows the design of Antigravity's built-in swarm and runs it outside Antigravity.
@@ -189,7 +203,7 @@ OpenSwarm follows the design of Antigravity's built-in swarm and runs it outside
 | Batch add with `tasks` / `n`, `@group` mentions, group kill | ✅ |
 | `fork` from a member or the coordinator | ✅ Claude Code and Codex workers (forking the coordinator: Claude Code) |
 | `workspace: share / branch` | ✅ `worktree` / `clone` (the Antigravity names work too) |
-| `model` / `models`, switching on quota | ✅ Claude Code and Codex workers |
+| `model` / `models`, switching on quota | ✅ all three worker engines |
 | Channels, `@#channel` | ✅ |
 | Workers add, kill and switch their own helpers | ✅ |
 | `@mention` wakeups, free while parked | ✅ |
@@ -225,6 +239,14 @@ The worker CLI has no credentials of its own. Run it once in a terminal and log 
 
 The worker CLI is older than your account's default model. Update it (`claude update`),
 or give the worker a `model` when adding it.
+</details>
+
+<details>
+<summary><b>A dsh worker fails with a provider error on its first tool call</b></summary>
+
+Some provider and model pairs in DeepSeek Harness do not handle tool calls (for example,
+a Gemini route that rejects calls without a `thought_signature`). Give the worker a
+model that does, such as `model:"<provider>/deepseek-v4.1-flash-mb"`.
 </details>
 
 <details>
@@ -269,7 +291,7 @@ and `resume`. Workers that were interrupted continue where they stopped.
 |---|---|
 | Claude Code (`claude -p`) | ✅ Tested end to end: parallel authors in worktrees, channels, reviewer loop, fork from the coordinator, merge |
 | Codex (`codex exec --json`) | Implemented against its documented headless interface and JSON events |
-| DeepSeek Harness (`dsh --profile headless --json`) | Implemented against its headless interface; output parsing checked with a live `dsh` 0.2.2 |
+| DeepSeek Harness (`dsh --profile headless --json`) | ✅ Tested end to end with `dsh` 0.2.2 and DeepSeek models: session resume across wakes, worktree commits and doctests inside its sandbox, a mixed swarm with a Claude Code reviewer |
 
 ## 🤝 Contributing
 

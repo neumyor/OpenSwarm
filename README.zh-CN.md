@@ -71,7 +71,7 @@ DeepSeek Harness、Gemini CLI、Cursor、Claude Desktop、Windsurf、OpenCode �
 - 🧠 **每个部分都有干净的上下文。** 每个工作者是一个完整的智能体会话，只负责自己那一部分。
 - 🏃 **真正并行。** 五个工作者同时编写五个模块，需要时每人一个独立的 git worktree。
 - 🔍 **内置审查。** 检查者阅读作者的成果，按名字把问题发回给作者修改，交到你手上之前就已经审过。
-- 🔀 **一个团队里混用多家模型。** Claude 协调者可以同时指挥 Codex 作者和 DeepSeek 检查者。
+- 🔀 **一个团队里混用多家模型。** Claude Code 协调者可以指挥 DeepSeek Harness 作者，再配一个 Claude Code 检查者，也可以任意组合。
 - 💤 **等待中的工作者不消耗资源。** 工作者等待时没有任何进程在运行。
 
 ## 🎬 实际效果
@@ -162,6 +162,18 @@ DeepSeek Harness、Gemini CLI、Cursor、Claude Desktop、Windsurf、OpenCode �
 
 协调者的工作方法（怎样拆分任务、怎样写任务说明、怎样使用检查者、什么时候结束）会作为服务说明发送给智能体，所以它不需要额外配置就知道怎样带领一个 swarm。
 
+### 选择引擎和模型
+
+每个工作者可以使用不同的引擎和模型：
+
+```text
+swarm{action:"add", name:"api",      backend:"codex",  brief:"..."}
+swarm{action:"add", name:"tests",    backend:"dsh",    model:"llmpro/deepseek-v4.1-flash-mb", brief:"..."}
+swarm{action:"add", name:"reviewer", backend:"claude", model:"opus", brief:"..."}
+```
+
+Claude Code 和 Codex 使用它们自己的模型名称（`claude --model`、`codex -m`）。DeepSeek Harness 使用 dsh 配置中的 `服务商/模型` 写法（见 `~/.dsh/profiles/headless/cordis.patch.yml`）。不填 `model` 时使用命令行工具的默认模型。
+
 ## 🧭 与 Antigravity 对比
 
 OpenSwarm 沿用了 Antigravity 内置 swarm 的设计，并让它在 Antigravity 之外运行。
@@ -172,7 +184,7 @@ OpenSwarm 沿用了 Antigravity 内置 swarm 的设计，并让它在 Antigravit
 | 用 `tasks` / `n` 批量添加、`@组名` 提及、按组终止 | ✅ |
 | 从成员或协调者 `fork` | ✅ Claude Code 和 Codex 工作者（从协调者分叉：Claude Code） |
 | `workspace: share / branch` | ✅ `worktree` / `clone`（也接受 Antigravity 的名称） |
-| `model` / `models`，额度用完时切换 | ✅ Claude Code 和 Codex 工作者 |
+| `model` / `models`，额度用完时切换 | ✅ 三种工作者引擎都支持 |
 | 频道、`@#channel` | ✅ |
 | 工作者添加、终止、切换自己的助手 | ✅ |
 | `@` 唤醒，等待时零消耗 | ✅ |
@@ -205,6 +217,12 @@ OpenSwarm 沿用了 Antigravity 内置 swarm 的设计，并让它在 Antigravit
 <summary><b><code>[error] … does not support &lt;model&gt;</code></b></summary>
 
 工作者命令行工具的版本低于账号默认模型的要求。更新它（`claude update`），或在添加工作者时指定 `model`。
+</details>
+
+<details>
+<summary><b>dsh 工作者第一次调用工具时报服务商错误</b></summary>
+
+DeepSeek Harness 中的部分服务商和模型组合不能正确处理工具调用（例如某个 Gemini 线路会拒绝没有 `thought_signature` 的调用）。给这个工作者换一个能正常调用工具的模型，例如 `model:"<服务商>/deepseek-v4.1-flash-mb"`。
 </details>
 
 <details>
@@ -241,7 +259,7 @@ OpenSwarm 沿用了 Antigravity 内置 swarm 的设计，并让它在 Antigravit
 |---|---|
 | Claude Code（`claude -p`） | ✅ 已完成端到端测试：作者在各自的 worktree 中并行工作、频道、检查者往返修改、从协调者分叉、合并 |
 | Codex（`codex exec --json`） | 按官方文档中的后台模式接口和 JSON 事件实现 |
-| DeepSeek Harness（`dsh --profile headless --json`） | 按后台模式接口实现，输出解析已用真实的 `dsh` 0.2.2 核对 |
+| DeepSeek Harness（`dsh --profile headless --json`） | ✅ 已用 `dsh` 0.2.2 和 DeepSeek 模型完成端到端测试：多次唤醒之间恢复同一会话、在沙箱内的 worktree 中提交代码并运行 doctest、与 Claude Code 检查者混合组成 swarm |
 
 ## 🤝 参与贡献
 

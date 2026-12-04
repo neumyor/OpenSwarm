@@ -64,6 +64,8 @@ suggestion: every worker is a full agent and costs as much as one.
 - A `[error]` post from `openswarm` means a worker's turn failed (quota, login,
   crash). Read it; if it is quota, switch that worker's model with
   `swarm{action:"model", name, model}`; then post to the worker again so it retries.
+  Model names are the CLI's own (`claude --model`, `codex -m`); dsh takes
+  `provider/model` from the user's dsh profile.
 - `kill` is permanent; a parked worker already costs nothing. Kill a worker when
   its part is done for good or it loops; replace it with a fresh `add`.
 - More than about eight workers, or several separate areas: give each area a

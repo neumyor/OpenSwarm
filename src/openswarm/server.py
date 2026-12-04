@@ -343,9 +343,8 @@ def build_server() -> FastMCP:
         with swarm.edit() as state:
             names = _targets(state, name)
             for k in names:
-                if not BACKENDS[state["members"][k]["backend"]].can_pick_model:
-                    raise ValueError(f"{k} runs on {state['members'][k]['backend']}, which has no per-run model "
-                                     "switch; change the model in that CLI's own configuration")
+                if state["members"][k]["backend"] == "dsh":
+                    BACKENDS["dsh"].split_model(model)
                 state["members"][k]["model"] = model
         ensure_daemon(swarm)
         return _json({"status": "switched", "names": names, "model": model,
@@ -355,11 +354,11 @@ def build_server() -> FastMCP:
         rows = []
         for key, be in BACKENDS.items():
             ok = be.available() or (key == "dsh" and shutil.which("npx") is not None)
-            rows.append({"backend": key, "available": ok, "per_worker_model": be.can_pick_model,
-                         "fork": be.can_fork})
+            rows.append({"backend": key, "available": ok, "fork": be.can_fork,
+                         "model_format": getattr(be, "model_hint", "the CLI's own model name")})
         result: dict[str, Any] = {"default_backend": default_backend(), "backends": rows,
-                                  "note": "model names are passed straight to the CLI (claude --model, codex -m); "
-                                          "leave model empty for the CLI's own default"}
+                                  "note": "model names go to the CLI (claude --model, codex -m, a dsh patch "
+                                          "overlay); leave model empty for the CLI's own default"}
         if session.swarm is not None:
             state = session.swarm.read_state()
             result["workers"] = {k: f"{m['backend']}:{m.get('model') or 'default'}"
@@ -457,8 +456,8 @@ def build_server() -> FastMCP:
             raise ValueError(f"the {backend!r} CLI is not on PATH")
         if fork and not be.can_fork:
             raise ValueError(f"{backend} workers cannot be forked")
-        if model and not be.can_pick_model:
-            raise ValueError(f"{backend} has no per-run model switch; leave model empty")
+        if model and backend == "dsh":
+            be.split_model(model)
 
         if channels is None and session.is_worker:
             channels = list(me.get("channels", []))

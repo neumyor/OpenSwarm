@@ -48,6 +48,10 @@ For each CLI that exists, run a quick headless check:
 | `codex` | `codex exec --skip-git-repo-check "Reply with OK"` | it prints OK |
 | `dsh` | `dsh --profile headless "Reply with OK"` | it prints OK (needs `DEEPSEEK_API_KEY` or a provider key in the environment) |
 
+If the `dsh` check works but dsh workers later fail on their first tool call with a
+provider error, the profile's default model does not handle tool calls. Tell the
+user to give dsh workers another model (`provider/model` from their dsh profile).
+
 Pick the **worker backend**, written as `<BACKEND>` below:
 
 1. The CLI of the harness you are running in, if it passed the check (Claude Code → `claude`, Codex → `codex`, DeepSeek Harness → `dsh`).

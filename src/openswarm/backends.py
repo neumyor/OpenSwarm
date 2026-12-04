@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
+import subprocess
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -47,9 +49,27 @@ def claude_safe_tools() -> list[str]:
     """Tools a Claude worker may use without asking in ``safe`` mode: the swarm tools,
     the git commands needed to inspect and commit its own work, and whatever the
     user adds in ``OPENSWARM_CLAUDE_TOOLS`` (comma separated, e.g. ``Bash(pytest:*)``)."""
-    tools = [f"mcp__{SERVER_NAME}"] + [f"Bash(git {cmd}:*)" for cmd in SAFE_GIT]
+    tools = [f"mcp__{SERVER_NAME}"]
+    for cmd in SAFE_GIT:
+        # Also the `git -C <dir> ...` form, which reviewers use to look into other workers' worktrees.
+        tools += [f"Bash(git {cmd}:*)", f"Bash(git -C * {cmd})", f"Bash(git -C * {cmd} *)"]
     extra = os.environ.get("OPENSWARM_CLAUDE_TOOLS", "")
     return tools + [t.strip() for t in extra.split(",") if t.strip()]
+
+
+def git_dir_outside(cwd: str) -> str | None:
+    """The repository's shared git directory when it lies outside ``cwd`` (a git
+    worktree), so a sandboxed worker can be allowed to commit there."""
+    try:
+        out = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=cwd,
+                             capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if out.returncode != 0 or not out.stdout.strip():
+        return None
+    git_dir = os.path.realpath(out.stdout.strip())  # sandboxes want physical paths (/tmp is a link on macOS)
+    root = os.path.realpath(cwd)
+    return None if git_dir == root or git_dir.startswith(root + os.sep) else git_dir
 
 
 def _last_json_line(text: str) -> dict[str, Any] | None:
@@ -68,11 +88,19 @@ def _tail(text: str, limit: int = 600) -> str:
     return text if len(text) <= limit else "..." + text[-limit:]
 
 
+def _readable(text: str, limit: int = 600) -> str:
+    """An error message as a person would want to read it: provider errors often
+    arrive as JSON escaped several times over, so drop the escaping and keep the start."""
+    text = re.sub(r'\\+"', '"', text)
+    text = re.sub(r"\\+n", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text if len(text) <= limit else text[:limit] + "..."
+
+
 class Backend:
     name = ""
     binary = ""
     can_fork = True
-    can_pick_model = True
 
     def available(self) -> bool:
         return shutil.which(self.binary) is not None
@@ -142,7 +170,7 @@ class ClaudeBackend(Backend):
             return TurnResult(False, error=_tail(stderr or stdout) or f"claude exited with code {returncode}")
         if data.get("is_error") or returncode != 0:
             return TurnResult(False, session=data.get("session_id"),
-                              error=_tail(str(data.get("result") or stderr or f"exit code {returncode}")))
+                              error=_readable(str(data.get("result") or stderr or f"exit code {returncode}")))
         return TurnResult(True, session=data.get("session_id"), final=str(data.get("result") or ""))
 
 
@@ -167,6 +195,9 @@ class CodexBackend(Backend):
             argv += ["--dangerously-bypass-approvals-and-sandbox"]
         else:
             argv += ["--sandbox", "workspace-write"]
+            git_dir = git_dir_outside(member["cwd"])
+            if git_dir:
+                argv += ["--add-dir", git_dir]
         if member.get("model"):
             argv += ["-m", member["model"]]
         if member.get("session_ready"):
@@ -195,21 +226,28 @@ class CodexBackend(Backend):
             elif kind == "error" and not error:
                 error = event.get("message") or "error"
         if error or returncode != 0:
-            return TurnResult(False, session, final, _tail(error or stderr or f"codex exited with code {returncode}"))
+            return TurnResult(False, session, final, _readable(error or _tail(stderr) or f"codex exited with code {returncode}"))
         return TurnResult(True, session, final)
 
 
 class DshBackend(Backend):
     """DeepSeek Harness: ``dsh --profile headless --json``, resumed with ``--session-id``.
 
-    The MCP server is attached with a Cordis patch overlay written next to the
-    swarm.
+    The MCP server (and, when the worker has one, its model) is attached with a
+    Cordis patch overlay written next to the swarm.
     """
 
     name = "dsh"
     binary = "dsh"
     can_fork = False  # headless refuses forked sessions
-    can_pick_model = False  # the profile's model applies; there is no per-run flag
+    model_hint = "provider/model as configured in dsh, e.g. llmpro/deepseek-v4.1-flash-mb"
+
+    @staticmethod
+    def split_model(model: str) -> tuple[str, str]:
+        provider, _, name = model.partition("/")
+        if not provider or not name:
+            raise ValueError(f"dsh models are written provider/model (e.g. llmpro/deepseek-v4.1-flash-mb), got {model!r}")
+        return provider, name
 
     def available(self) -> bool:
         return shutil.which("dsh") is not None
@@ -227,10 +265,18 @@ class DshBackend(Backend):
                  "config": {"serverName": SERVER_NAME, "transport": "stdio", "command": server["command"],
                             "args": server["args"], "env": server["env"], "cwd": member["cwd"],
                             "toolCallTimeoutMs": 120000}}
-        patch.write_text(json.dumps([{"insert": [entry]}], indent=1), encoding="utf-8")  # JSON is valid YAML
+        layers: list[dict[str, Any]] = [{"insert": [entry]}]
+        if member.get("model"):
+            # dsh has no per-run model flag; the overlay replaces the profile's default model.
+            provider, name = self.split_model(member["model"])
+            layers.append({"id": "agent-default-model", "config": {"provider": provider, "model": name}})
+        patch.write_text(json.dumps(layers, indent=1), encoding="utf-8")  # JSON is valid YAML
         mode = "danger-full-access" if worker_mode() == "full" else "workspace-write"
         argv = self._base() + ["--profile", "headless", "--patch", str(patch), "--json",
                                "--permission-mode", mode, "--approval-policy", "never"]
+        git_dir = git_dir_outside(member["cwd"]) if mode == "workspace-write" else None
+        if git_dir:
+            argv += ["--add-dir", git_dir]
         if member.get("session_ready"):
             argv += ["--session-id", member["session"]]
         argv += ["-"]
@@ -262,7 +308,7 @@ class DshBackend(Backend):
                 reason = str(event["reason"])
         if error or returncode != 0 or (reason and reason != "completed"):
             detail = error or (f"turn ended: {reason}" if reason and reason != "completed" else "")
-            return TurnResult(False, session, final, _tail(detail or stderr or f"dsh exited with code {returncode}"))
+            return TurnResult(False, session, final, _readable(detail or _tail(stderr) or f"dsh exited with code {returncode}"))
         return TurnResult(True, session, final)
 
 BACKENDS: dict[str, Backend] = {b.name: b for b in (ClaudeBackend(), CodexBackend(), DshBackend())}

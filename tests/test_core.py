@@ -214,3 +214,24 @@ def test_board_skips_damaged_and_partial_lines(tmp_path):
         fh.write(b"{not json}\n")
         fh.write('{"seq": 9, "agent": "x", "text": "half \u00e9'.encode())
     assert [m["text"] for m in swarm.messages(0)] == ["first"]
+
+
+def test_dsh_model_overlay_and_git_dir(tmp_path):
+    import subprocess
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git = ["git", "-c", "user.email=t@t", "-c", "user.name=t"]
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    (repo / "a").write_text("a")
+    subprocess.run(git + ["add", "."], cwd=repo, check=True)
+    subprocess.run(git + ["commit", "-qm", "init"], cwd=repo, check=True)
+    subprocess.run(["git", "worktree", "add", "-q", "-b", "w", str(tmp_path / "wt")], cwd=repo, check=True)
+    server = {"command": "/py", "args": [], "env": {}}
+    member = {"name": "w", "cwd": str(tmp_path / "wt"), "model": "llmpro/deepseek-x", "session_ready": False}
+    launch = DshBackend().launch(member, server, tmp_path)
+    layers = json.loads((tmp_path / "dsh" / "w.cordis.yml").read_text())
+    assert layers[1] == {"id": "agent-default-model", "config": {"provider": "llmpro", "model": "deepseek-x"}}
+    added = launch.argv[launch.argv.index("--add-dir") + 1]
+    assert added == str((repo / ".git").resolve())
+    with pytest.raises(ValueError):
+        DshBackend.split_model("no-provider")
