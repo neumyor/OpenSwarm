@@ -55,6 +55,7 @@ class Session:
         self.member = os.environ.get("OPENSWARM_MEMBER") or "coordinator"
         self.is_worker = bool(os.environ.get("OPENSWARM_MEMBER"))
         self.swarm: Swarm | None = None
+        self.pending_title = ""  # a title given before the first worker created the swarm
         if os.environ.get("OPENSWARM_DIR"):
             self.swarm = Swarm(os.environ["OPENSWARM_DIR"])
         elif os.environ.get("OPENSWARM_SWARM"):
@@ -257,7 +258,7 @@ def build_server() -> FastMCP:
               channels: list[str] | None = None, op: str | None = None, channel: str | None = None,
               topic: str | None = None, title: str | None = None, swarm_id: str | None = None) -> str:
         """Manage the swarm. Actions:
-        - add{name, brief, backend?, model?, cwd?, tasks?, n?, fork?, workspace?, channels?}:
+        - add{name, brief, title?, backend?, model?, cwd?, tasks?, n?, fork?, workspace?, channels?}:
           start a worker in its own agent session. The brief is posted on the board as
           "@name <brief>" and is everything the worker knows: what it owns, what it must not
           touch, what done looks like, and to post "@coordinator [done] ..." when finished.
@@ -266,12 +267,13 @@ def build_server() -> FastMCP:
           fork: "<member>" or "coordinator" to start from that conversation instead of cold.
           workspace: "inherit" (default, shared checkout) | "worktree" | "clone" for authors
           who edit while others do. channels: put the worker in these channels.
-          The first add creates the swarm.
+          The first add creates the swarm and needs `title`: a short name for the job,
+          shown to the user (e.g. "parser rewrite"), unless title was already set.
         - status: members, their state (starting/working/waiting/killed), turns, positions.
         - kill{name}: stop a worker (or a whole name-N group) for good.
         - model{name, model}: switch a worker's model from its next turn (e.g. after quota).
         - models: available worker CLIs and what each worker runs.
-        - title{title}: name the swarm.
+        - title{title}: name or rename the swarm (before the first add too).
         - channel{op: create|subscribe|unsubscribe|list|archive, channel, topic?, name?}.
         - list / resume{swarm_id}: find and reattach a swarm after a restart.
         - guide: the full coordinator guide.
@@ -291,16 +293,20 @@ def build_server() -> FastMCP:
             ensure_daemon(session.swarm)
             return _status(session.swarm)
         if action == "add":
-            return _add(name, brief, backend, model, cwd, tasks, n, fork, workspace, channels)
+            return _add(name, brief, title, backend, model, cwd, tasks, n, fork, workspace, channels)
+        if action == "title":
+            if not title or not title.strip():
+                raise ValueError("title needs title")
+            if session.swarm is None:
+                session.pending_title = title.strip()
+                return _json({"status": "titled", "title": session.pending_title,
+                              "note": "the swarm gets this title when you add the first worker"})
+            with session.swarm.edit() as state:
+                state["title"] = title.strip()
+            return _json({"status": "titled", "title": title.strip()})
         current = session.require()
         if action == "status":
             return _status(current)
-        if action == "title":
-            if not title:
-                raise ValueError("title needs title")
-            with current.edit() as state:
-                state["title"] = title
-            return _json({"status": "titled", "title": title})
         if action == "kill":
             return _kill(current, name)
         if action == "model":
@@ -411,7 +417,8 @@ def build_server() -> FastMCP:
         return _json({"status": op + "d", "channel": chan, "names": names,
                       "note": "sees new posts from now on; read_board{channel} for the history"})
 
-    def _add(name: str | None, brief: str | None, backend: str | None, model: str | None, cwd: str | None,
+    def _add(name: str | None, brief: str | None, title: str | None, backend: str | None, model: str | None,
+             cwd: str | None,
              tasks: list[str] | None, n: int | None, fork: str | None, ws: str | None,
              channels: list[str] | None) -> str:
         if not name or not NAME_RE.match(name) or name in RESERVED:
@@ -429,11 +436,21 @@ def build_server() -> FastMCP:
         if ws_mode is None:
             raise ValueError("workspace must be inherit, worktree (alias share) or clone (alias branch)")
 
+        title = (title or "").strip()
+        if title and session.is_worker:
+            raise ValueError("only the coordinator can name the swarm")
         if session.swarm is None:
             if session.is_worker:
                 raise ValueError("this worker is not in a swarm")
-            session.swarm = Swarm.create(title="untitled swarm", cwd=os.getcwd(),
-                                         coordinator_backend=default_backend())
+            title = title or session.pending_title
+            if not title:
+                raise ValueError("name the swarm: pass title (a short name for the job, e.g. \"parser rewrite\") "
+                                 "with the first add")
+            session.swarm = Swarm.create(title=title, cwd=os.getcwd(), coordinator_backend=default_backend())
+            session.pending_title = ""
+        elif title:
+            with session.swarm.edit() as st:
+                st["title"] = title
         swarm = session.swarm
         state = swarm.read_state()
         me = session.me(state)

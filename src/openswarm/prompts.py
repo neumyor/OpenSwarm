@@ -25,7 +25,8 @@ suggestion: every worker is a full agent and costs as much as one.
    file, module, question or target. Decide who owns what before anyone starts.
    Two writers in one file is the failure to design out. Keep the swarm lean:
    only as many workers as there are pieces that can really move in parallel.
-2. Name the swarm: `swarm{action:"title", title:"the parser rewrite"}`.
+2. Name the swarm in your first `add`: `title:"parser rewrite"` (a few words the
+   user will recognize). Rename it later with `swarm{action:"title"}`.
 3. Add one worker per piece with a role name (`parser`, `docs`, `verifier`),
    never `agent-1`. Names are lowercase; `all`, `coordinator` and `openswarm`
    are reserved. For many copies of one role pass `tasks` (one slice each) or
@@ -62,10 +63,17 @@ suggestion: every worker is a full agent and costs as much as one.
 - Workers may add their own helpers; the helper reports to the worker that added
   it, which stays responsible for its piece.
 - A `[error]` post from `openswarm` means a worker's turn failed (quota, login,
-  crash). Read it; if it is quota, switch that worker's model with
-  `swarm{action:"model", name, model}`; then post to the worker again so it retries.
-  Model names are the CLI's own (`claude --model`, `codex -m`); dsh takes
-  `provider/model` from the user's dsh profile.
+  crash, a CLI too old for the model). Its "Ran on" line names the program,
+  version and model, and its "Hint" line, when present, says what usually fixes
+  it. If it is quota or the model, switch that worker's model with
+  `swarm{action:"model", name, model}`. Model names are the CLI's own
+  (`claude --model`, `codex -m`); dsh takes `provider/model` from the user's dsh
+  profile. If the fix is outside OpenSwarm (a login, a newer CLI), tell the user
+  instead of working around it yourself.
+- An `[error]` that arrives after you changed something may come from a turn that
+  started before the change: compare its "turn started" time and model.
+- To retry, post to the failed workers by name. Do not use `@all`: it also wakes
+  workers that already finished.
 - `kill` is permanent; a parked worker already costs nothing. Kill a worker when
   its part is done for good or it loops; replace it with a fresh `add`.
 - More than about eight workers, or several separate areas: give each area a

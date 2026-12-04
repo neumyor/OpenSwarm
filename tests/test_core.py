@@ -280,15 +280,35 @@ def test_parallel_turns_are_capped(tmp_path):
     daemon.step()
 
 
-def test_claude_prefers_the_coordinators_binary(tmp_path, monkeypatch):
-    app = tmp_path / "claude-app"
-    app.write_text("#!/bin/sh\n")
-    app.chmod(0o755)
+def _fake_claude(path, version):
+    path.write_text(f"#!/bin/sh\necho '{version} (Claude Code)'\n")
+    path.chmod(0o755)
+    return str(path)
+
+
+def test_claude_picks_the_newest_binary(tmp_path, monkeypatch):
+    from openswarm import backends
+    old = _fake_claude(tmp_path / "old", "2.1.284")
+    new = _fake_claude(tmp_path / "new", "2.1.331")
+    monkeypatch.setattr(backends, "_VERSION_CACHE", {})
     monkeypatch.delenv("OPENSWARM_CLAUDE_BIN", raising=False)
-    monkeypatch.setenv("CLAUDE_CODE_EXECPATH", str(app))
-    assert ClaudeBackend.executable() == str(app)
+    monkeypatch.setattr(ClaudeBackend, "candidates", staticmethod(lambda: [old, new]))
+    assert ClaudeBackend.executable() == new
+    monkeypatch.setenv("OPENSWARM_CLAUDE_BIN", old)
+    assert ClaudeBackend.executable() == old, "an explicit choice wins over the newest"
     monkeypatch.setenv("OPENSWARM_CLAUDE_BIN", "/nonexistent/claude")
-    assert ClaudeBackend.executable() == str(app)
-    monkeypatch.setenv("CLAUDE_CODE_EXECPATH", "/nonexistent/claude")
+    assert ClaudeBackend.executable() == new
+    monkeypatch.setattr(ClaudeBackend, "candidates", staticmethod(lambda: []))
     monkeypatch.delenv("OPENSWARM_CLAUDE_BIN")
     assert ClaudeBackend.executable() == "claude"
+    assert "2.1.331" in ClaudeBackend().describe(new, {"model": "opus"})
+    assert "too old" in ClaudeBackend().hint("Claude Code 2.1.284 does not support claude-sonnet-5-5")
+
+
+def test_error_post_names_the_program(tmp_path):
+    swarm = Swarm.create("t", cwd=str(tmp_path))
+    _add(swarm, "w")
+    daemon = Daemon(swarm, {"fake": FakeBackend(FAILING)})
+    _run_until(daemon, lambda s: s["members"]["w"].get("turns") == 1 and not daemon.turns)
+    text = swarm.messages(0)[-1]["text"]
+    assert "Ran on:" in text and sys.executable in text and "turn started" in text

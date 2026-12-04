@@ -174,7 +174,7 @@ Everything lives in `~/.openswarm/swarms/<id>/`: `board.jsonl`, `state.json`, an
 
 | Tool | What it does |
 |---|---|
-| `swarm` | `add` workers (with `backend`, `model`, `tasks`/`n`, `fork`, `workspace`, `channels`), `status`, `kill`, `model`, `models`, `title`, `channel` (`create`/`subscribe`/`unsubscribe`/`list`/`archive`), `list`/`resume` old swarms, `guide` |
+| `swarm` | `add` workers (the first `add` names the swarm with `title`; per worker: `backend`, `model`, `tasks`/`n`, `fork`, `workspace`, `channels`), `status`, `kill`, `model`, `models`, `title`, `channel` (`create`/`subscribe`/`unsubscribe`/`list`/`archive`), `list`/`resume` old swarms, `guide` |
 | `post_message` | Post to the board, or to a `channel`. `@name`, `@all` and `@#channel` decide who is woken. |
 | `read_board` | Your unread posts by default, or `since` a number, specific `seqs`, one `channel` (or `"*"`), or `status:true` for every member's state and positions. |
 | `swarm_wait` | **Coordinator:** blocks until something concerns it, the swarm is idle, or a timeout passes. **Worker:** parks it, at no cost, until it is mentioned. |
@@ -259,7 +259,7 @@ Set these as env vars on the MCP server entry:
 | `OPENSWARM_WAIT_TIMEOUT` | `600` | Longest coordinator wait, in seconds. Lower it for clients that cut tool calls off early. |
 | `OPENSWARM_MAX_PARALLEL` | `8` | Most worker turns that run at the same time. Other woken workers wait for a free slot. |
 | `OPENSWARM_TURN_TIMEOUT` | `3600` | Seconds one worker turn may run before it is stopped and reported as `[error]`. |
-| `OPENSWARM_CLAUDE_BIN` | the coordinator's own Claude Code, else `claude` on PATH | Which Claude Code binary runs Claude workers |
+| `OPENSWARM_CLAUDE_BIN` | the newest Claude Code found (`claude` on PATH, or the copy bundled with the Claude desktop app) | Which Claude Code binary runs Claude workers |
 | `OPENSWARM_HOME` | `~/.openswarm` | Where swarms are stored |
 
 ## 🩹 Troubleshooting
@@ -275,9 +275,10 @@ The worker CLI has no credentials of its own. Run it once in a terminal and log 
 <details>
 <summary><b><code>[error] … does not support &lt;model&gt;</code></b></summary>
 
-The worker CLI is older than your account's default model. Claude workers already run the
-same Claude Code as the coordinator when they can find it; otherwise update the `claude` on
-your PATH (`claude update`), point `OPENSWARM_CLAUDE_BIN` at a newer one, or give the worker a `model`.
+The worker CLI is older than your account's default model. The error's "Ran on" line shows which
+program and version the turn used. Claude workers pick the newest Claude Code they can find (on PATH
+or bundled with the Claude desktop app); if that is still too old, update it (`claude update`), point
+`OPENSWARM_CLAUDE_BIN` at a newer one, or give the worker a `model`.
 </details>
 
 <details>

@@ -11,8 +11,11 @@ from __future__ import annotations
 import json
 import os
 import re
+import glob
 import shutil
 import subprocess
+import sys
+import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -114,6 +117,36 @@ def _readable(text: str, limit: int = 600) -> str:
     return text if len(text) <= limit else text[:limit] + "..."
 
 
+_VERSION_RE = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+_VERSION_CACHE: dict[str, tuple[float, tuple[int, ...] | None]] = {}
+VERSION_CACHE_SECONDS = 600
+
+
+def cli_version(path: str) -> tuple[int, ...] | None:
+    """``(major, minor, patch)`` from ``<path> --version``, cached for a few minutes."""
+    now = time.time()
+    hit = _VERSION_CACHE.get(path)
+    if hit and now - hit[0] < VERSION_CACHE_SECONDS:
+        return hit[1]
+    try:
+        out = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=30,
+                             stdin=subprocess.DEVNULL)
+        match = _VERSION_RE.search(out.stdout or "")
+        version = tuple(int(x) for x in match.groups()) if match else None
+    except (OSError, subprocess.SubprocessError):
+        version = None
+    _VERSION_CACHE[path] = (now, version)
+    return version
+
+
+def _version_text(version: tuple[int, ...] | None) -> str:
+    return ".".join(map(str, version)) if version else "unknown version"
+
+
+def _executable_file(path: str | None) -> bool:
+    return bool(path) and os.path.isfile(path) and os.access(path, os.X_OK)
+
+
 class Backend:
     name = ""
     binary = ""
@@ -128,6 +161,14 @@ class Backend:
     def parse(self, stdout: str, stderr: str, returncode: int) -> TurnResult:
         raise NotImplementedError
 
+    def describe(self, program: str, member: dict[str, Any]) -> str:
+        """Which program and model a turn ran on, for error reports."""
+        return f"{program}, model {member.get('model') or 'CLI default'}"
+
+    def hint(self, error: str) -> str:
+        """Advice to add to an error report, when the error is a known kind."""
+        return ""
+
 
 class ClaudeBackend(Backend):
     """Claude Code: ``claude -p`` with an MCP config passed on the command line."""
@@ -136,18 +177,52 @@ class ClaudeBackend(Backend):
     binary = "claude"
 
     @staticmethod
-    def executable() -> str:
-        """``$OPENSWARM_CLAUDE_BIN``, else the Claude Code running the coordinator
-        (``$CLAUDE_CODE_EXECPATH``), else ``claude`` on PATH. Preferring the
-        coordinator's own binary matters when an app bundles a newer Claude Code
-        than the one on PATH, which may not support the account's default model."""
-        for candidate in (os.environ.get("OPENSWARM_CLAUDE_BIN"), os.environ.get("CLAUDE_CODE_EXECPATH")):
-            if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
-                return candidate
-        return "claude"
+    def candidates() -> list[str]:
+        """Every Claude Code binary we can find: the one running this process tree,
+        ``claude`` on PATH, and the copies bundled with the Claude desktop app."""
+        found = [os.environ.get("CLAUDE_CODE_EXECPATH") or "", shutil.which("claude") or ""]
+        if sys.platform == "darwin":
+            found += sorted(glob.glob(os.path.expanduser(
+                "~/Library/Application Support/Claude*/claude-code/*/*/claude.app/Contents/MacOS/claude")))
+        unique, seen = [], set()
+        for path in found:
+            if _executable_file(path) and os.path.realpath(path) not in seen:
+                seen.add(os.path.realpath(path))
+                unique.append(path)
+        return unique
+
+    @classmethod
+    def executable(cls) -> str:
+        """``$OPENSWARM_CLAUDE_BIN`` if set, else the newest Claude Code found.
+
+        The newest matters: a ``claude`` on PATH can be older than the one an app
+        bundles, too old for the account's default model, and MCP servers started
+        by the app are not told which binary the app itself runs."""
+        pinned = os.environ.get("OPENSWARM_CLAUDE_BIN")
+        if _executable_file(pinned):
+            return pinned
+        best, best_version = "claude", None
+        for path in cls.candidates():
+            version = cli_version(path)
+            if version and (best_version is None or version > best_version):
+                best, best_version = path, version
+        return best
 
     def available(self) -> bool:
         return shutil.which(self.executable()) is not None
+
+    def describe(self, program, member):
+        return (f"Claude Code {_version_text(cli_version(program))} at {program}, "
+                f"model {member.get('model') or 'CLI default'}")
+
+    def hint(self, error):
+        if re.search(r"does not support|not supported|unrecognized model|upgrade to", error, re.I):
+            return ("This Claude Code is too old for the model. Set OPENSWARM_CLAUDE_BIN to a newer `claude` "
+                    "in the MCP server's env, update this one, or switch the worker's model.")
+        if re.search(r"not logged in|/login|authentication|401", error, re.I):
+            return ("This Claude Code has no login of its own. Run it once in a terminal and log in, or put the "
+                    "API settings in ~/.claude/settings.json (env), then retry the worker.")
+        return ""
 
     def launch(self, member, server, swarm_dir):
         updates: dict[str, Any] = {}

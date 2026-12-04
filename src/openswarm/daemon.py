@@ -42,6 +42,7 @@ class Turn:
     out_path: Path
     err_path: Path
     started: float
+    runtime: str = ""  # program and model, for error reports
     stopped_at: float | None = None  # set when the daemon stopped the turn for running too long
 
 
@@ -268,6 +269,7 @@ class Daemon:
                                     server_spec(self.swarm, name), self.swarm.dir)
             argv = list(launch.argv)
             argv[0] = shutil.which(argv[0]) or argv[0]  # Windows: npm shims are .cmd files
+            runtime = backend.describe(argv[0], member)
             env = dict(launch.env)
             env.update(server_spec(self.swarm, name)["env"])  # any openswarm server the CLI loads speaks for this worker
             kwargs: dict[str, Any] = {}
@@ -296,7 +298,7 @@ class Daemon:
                 return
             m.update(state="working", pid=proc.pid, interrupted=False, last_woken_seq=st["head"],
                      turn_started=time.strftime("%H:%M:%S"), **launch.member_updates)
-        self.turns[name] = Turn(proc, out_path, err_path, time.time())
+        self.turns[name] = Turn(proc, out_path, err_path, time.time(), runtime)
         self.last_activity = time.time()
 
     def finish(self, name: str, turn: Turn) -> None:
@@ -322,8 +324,12 @@ class Daemon:
             if not result.ok:
                 boss = member.get("parent") or "coordinator"
                 channel = (member.get("channels") or [MAIN])[0]
-                seq = self.swarm.append(state, "openswarm", f"@{boss} [error] {name}'s turn failed: "
-                                        f"{_neutralize(result.error)}\nLog: {turn.out_path}", channel)
+                backend = self.backends[member["backend"]]
+                hint = backend.hint(result.error)
+                text = (f"@{boss} [error] {name}'s turn failed: {_neutralize(result.error)}\n"
+                        f"Ran on: {turn.runtime or member['backend']}, turn started {time.strftime('%H:%M:%S', time.localtime(turn.started))}\n"
+                        + (f"Hint: {hint}\n" if hint else "") + f"Log: {turn.out_path}")
+                seq = self.swarm.append(state, "openswarm", text, channel)
                 member["last_woken_seq"] = seq
 
 

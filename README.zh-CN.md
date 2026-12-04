@@ -159,7 +159,7 @@ DeepSeek Harness、Gemini CLI、Cursor、Claude Desktop、Windsurf、OpenCode �
 
 | 工具 | 作用 |
 |---|---|
-| `swarm` | `add` 添加工作者（可选 `backend`、`model`、`tasks`/`n`、`fork`、`workspace`、`channels`），`status`，`kill`，`model`，`models`，`title`，`channel`（`create`/`subscribe`/`unsubscribe`/`list`/`archive`），`list`/`resume` 找回以前的 swarm，`guide` |
+| `swarm` | `add` 添加工作者（第一次 `add` 用 `title` 给 swarm 命名；每个工作者可选 `backend`、`model`、`tasks`/`n`、`fork`、`workspace`、`channels`），`status`，`kill`，`model`，`models`，`title`，`channel`（`create`/`subscribe`/`unsubscribe`/`list`/`archive`），`list`/`resume` 找回以前的 swarm，`guide` |
 | `post_message` | 在消息板或某个 `channel` 上发消息。`@name`、`@all`、`@#channel` 决定唤醒谁 |
 | `read_board` | 默认读取未读消息；也可以按 `since` 编号、指定 `seqs`、某个 `channel`（或 `"*"`）读取，或用 `status:true` 查看所有成员的状态和读写位置 |
 | `swarm_wait` | **协调者：** 阻塞等待，直到出现与它有关的消息、swarm 空闲或超时。**工作者：** 进入等待状态，在被 @ 之前不消耗任何资源 |
@@ -231,7 +231,7 @@ OpenSwarm 刻意保持精简：约 2000 行 Python 和一个 HTML 页面，不�
 | `OPENSWARM_WAIT_TIMEOUT` | `600` | 协调者单次等待的最长时间（秒）。客户端会提前中断工具调用时，把它调低 |
 | `OPENSWARM_MAX_PARALLEL` | `8` | 同时运行的工作者回合数上限，其余被唤醒的工作者排队等待 |
 | `OPENSWARM_TURN_TIMEOUT` | `3600` | 单个工作者回合最长运行时间（秒），超时后停止并以 `[error]` 报告 |
-| `OPENSWARM_CLAUDE_BIN` | 协调者自己正在用的 Claude Code，否则用 PATH 上的 `claude` | 运行 Claude 工作者的 Claude Code 程序 |
+| `OPENSWARM_CLAUDE_BIN` | 能找到的最新版 Claude Code（PATH 上的 `claude`，或 Claude 桌面应用自带的版本） | 运行 Claude 工作者的 Claude Code 程序 |
 | `OPENSWARM_HOME` | `~/.openswarm` | swarm 数据的保存位置 |
 
 ## 🩹 常见问题排查
@@ -245,7 +245,7 @@ OpenSwarm 刻意保持精简：约 2000 行 Python 和一个 HTML 页面，不�
 <details>
 <summary><b><code>[error] … does not support &lt;model&gt;</code></b></summary>
 
-工作者命令行工具的版本低于账号默认模型的要求。能找到协调者自己正在用的 Claude Code 时，Claude 工作者会直接使用它；否则请更新 PATH 上的 `claude`（`claude update`），或用 `OPENSWARM_CLAUDE_BIN` 指向较新的版本，或在添加工作者时指定 `model`。
+工作者命令行工具的版本低于账号默认模型的要求。报错中的“Ran on”一行写明了这个回合用的程序和版本。Claude 工作者会自动选用能找到的最新版 Claude Code（PATH 上的，或 Claude 桌面应用自带的）；如果它仍然太旧，请更新（`claude update`），或用 `OPENSWARM_CLAUDE_BIN` 指向较新的版本，或在添加工作者时指定 `model`。
 </details>
 
 <details>

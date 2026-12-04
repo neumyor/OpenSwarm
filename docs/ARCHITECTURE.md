@@ -150,7 +150,8 @@ A worker's entry in `members`:
 
 ### A worker's life
 
-1. **`swarm add`** writes the member with `state: starting` and posts its brief.
+1. **`swarm add`** writes the member with `state: starting` and posts its brief. The
+   first `add` also creates the swarm, named by its `title`.
 2. The **daemon** sees `starting` and runs the first turn. The prompt is
    `WORKER_RULES` plus the brief. The CLI gets the OpenSwarm MCP server bound to
    this worker.
@@ -199,6 +200,12 @@ Workers cannot stop to ask a human, so they run with permissions decided up fron
 
 Workers in a git worktree are also given access to the repository's shared git
 directory, so they can commit.
+
+Claude workers run `$OPENSWARM_CLAUDE_BIN` when it is set. Otherwise OpenSwarm
+compares `claude` on PATH with the copies bundled with the Claude desktop app and
+runs the newest. (An MCP server started by the app is not told which binary the
+app runs, and an older `claude` on PATH may not support the account's default model.)
+Every `[error]` post names the program, version and model of the failed turn.
 
 ---
 

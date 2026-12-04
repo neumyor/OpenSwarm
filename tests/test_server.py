@@ -40,7 +40,7 @@ def as_worker(monkeypatch, swarm, name):
 
 def test_batch_add_kill_group_and_model(env):
     mcp = server_mod.build_server()
-    out = call(mcp, "swarm", action="add", name="tester", brief="Test your slice.", tasks=["api", "ui", "cli"])
+    out = call(mcp, "swarm", action="add", title="test swarm", name="tester", brief="Test your slice.", tasks=["api", "ui", "cli"])
     assert [w["name"] for w in out["workers"]] == ["tester-1", "tester-2", "tester-3"]
     swarm = Swarm.find(out["swarm_id"])
     texts = [m["text"] for m in swarm.messages(0)]
@@ -57,7 +57,7 @@ def test_batch_add_kill_group_and_model(env):
 
 def test_worker_helpers_and_permissions(env, monkeypatch):
     coord = server_mod.build_server()
-    out = call(coord, "swarm", action="add", name="lead", brief="Own the parser.")
+    out = call(coord, "swarm", action="add", title="test swarm", name="lead", brief="Own the parser.")
     call(coord, "swarm", action="add", name="other", brief="Own the docs.")
     swarm = Swarm.find(out["swarm_id"])
 
@@ -74,7 +74,7 @@ def test_worker_helpers_and_permissions(env, monkeypatch):
 
 def test_channels_view_and_wakeups(env, monkeypatch):
     coord = server_mod.build_server()
-    call(coord, "swarm", action="add", name="seed", brief="x")
+    call(coord, "swarm", action="add", title="test swarm", name="seed", brief="x")
     swarm = Swarm.find(Swarm.list_all()[0]["id"])
     call(coord, "swarm", action="channel", op="create", channel="parser", topic="lexer and parser")
     call(coord, "swarm", action="add", name="lexer", brief="Own the lexer.", channels=["parser"])
@@ -102,7 +102,7 @@ def test_channels_view_and_wakeups(env, monkeypatch):
 
 def test_park_clamps_since_and_refuses_with_pending(env, monkeypatch):
     coord = server_mod.build_server()
-    out = call(coord, "swarm", action="add", name="w", brief="x")
+    out = call(coord, "swarm", action="add", title="test swarm", name="w", brief="x")
     swarm = Swarm.find(out["swarm_id"])
     worker = as_worker(monkeypatch, swarm, "w")
     assert "Parked" in call(worker, "swarm_wait", since=999)
@@ -120,7 +120,7 @@ def test_worktree_workspace(env):
     subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", "add", "."], cwd=repo, check=True)
     subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init"], cwd=repo, check=True)
     coord = server_mod.build_server()
-    out = call(coord, "swarm", action="add", name="author", brief="x", cwd=str(repo), workspace="worktree")
+    out = call(coord, "swarm", action="add", title="test swarm", name="author", brief="x", cwd=str(repo), workspace="worktree")
     worker = out["workers"][0]
     assert worker["branch"].startswith("openswarm/") and (env / worker["cwd"] / "a.txt").exists()
     out = call(coord, "swarm", action="add", name="other", brief="x", cwd=str(repo), workspace="clone")
@@ -130,9 +130,20 @@ def test_worktree_workspace(env):
 def test_coordinator_wait_reports_idle(env, monkeypatch):
     monkeypatch.setattr(server_mod, "IDLE_CONFIRM_SECONDS", 0.1)
     coord = server_mod.build_server()
-    out = call(coord, "swarm", action="add", name="w", brief="x")
+    out = call(coord, "swarm", action="add", title="test swarm", name="w", brief="x")
     swarm = Swarm.find(out["swarm_id"])
     swarm.update_member("w", state="waiting")
     swarm.post("w", "result nobody was told about")
     out = call(coord, "swarm_wait", since=1, timeout=5)
     assert out["status"].startswith("[idle]") and out["messages"][-1]["text"] == "result nobody was told about"
+
+
+def test_first_add_needs_a_title(env):
+    coord = server_mod.build_server()
+    with pytest.raises(Exception, match="title"):
+        asyncio.run(coord.call_tool("swarm", {"action": "add", "name": "w", "brief": "x"}))
+    assert call(coord, "swarm", action="title", title="trend survey")["status"] == "titled"
+    out = call(coord, "swarm", action="add", name="w", brief="x")
+    assert Swarm.find(out["swarm_id"]).read_state()["title"] == "trend survey"
+    call(coord, "swarm", action="add", name="v", brief="y", title="renamed")
+    assert Swarm.find(out["swarm_id"]).read_state()["title"] == "renamed"
