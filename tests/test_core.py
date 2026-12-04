@@ -278,3 +278,17 @@ def test_parallel_turns_are_capped(tmp_path):
     assert list(daemon.turns) == ["c"]
     swarm.update_member("c", state="killed")
     daemon.step()
+
+
+def test_claude_prefers_the_coordinators_binary(tmp_path, monkeypatch):
+    app = tmp_path / "claude-app"
+    app.write_text("#!/bin/sh\n")
+    app.chmod(0o755)
+    monkeypatch.delenv("OPENSWARM_CLAUDE_BIN", raising=False)
+    monkeypatch.setenv("CLAUDE_CODE_EXECPATH", str(app))
+    assert ClaudeBackend.executable() == str(app)
+    monkeypatch.setenv("OPENSWARM_CLAUDE_BIN", "/nonexistent/claude")
+    assert ClaudeBackend.executable() == str(app)
+    monkeypatch.setenv("CLAUDE_CODE_EXECPATH", "/nonexistent/claude")
+    monkeypatch.delenv("OPENSWARM_CLAUDE_BIN")
+    assert ClaudeBackend.executable() == "claude"

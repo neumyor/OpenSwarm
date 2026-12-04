@@ -231,6 +231,7 @@ OpenSwarm 刻意保持精简：约 2000 行 Python 和一个 HTML 页面，不�
 | `OPENSWARM_WAIT_TIMEOUT` | `600` | 协调者单次等待的最长时间（秒）。客户端会提前中断工具调用时，把它调低 |
 | `OPENSWARM_MAX_PARALLEL` | `8` | 同时运行的工作者回合数上限，其余被唤醒的工作者排队等待 |
 | `OPENSWARM_TURN_TIMEOUT` | `3600` | 单个工作者回合最长运行时间（秒），超时后停止并以 `[error]` 报告 |
+| `OPENSWARM_CLAUDE_BIN` | 协调者自己正在用的 Claude Code，否则用 PATH 上的 `claude` | 运行 Claude 工作者的 Claude Code 程序 |
 | `OPENSWARM_HOME` | `~/.openswarm` | swarm 数据的保存位置 |
 
 ## 🩹 常见问题排查
@@ -244,7 +245,7 @@ OpenSwarm 刻意保持精简：约 2000 行 Python 和一个 HTML 页面，不�
 <details>
 <summary><b><code>[error] … does not support &lt;model&gt;</code></b></summary>
 
-工作者命令行工具的版本低于账号默认模型的要求。更新它（`claude update`），或在添加工作者时指定 `model`。
+工作者命令行工具的版本低于账号默认模型的要求。能找到协调者自己正在用的 Claude Code 时，Claude 工作者会直接使用它；否则请更新 PATH 上的 `claude`（`claude update`），或用 `OPENSWARM_CLAUDE_BIN` 指向较新的版本，或在添加工作者时指定 `model`。
 </details>
 
 <details>

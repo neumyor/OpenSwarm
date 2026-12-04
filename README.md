@@ -259,6 +259,7 @@ Set these as env vars on the MCP server entry:
 | `OPENSWARM_WAIT_TIMEOUT` | `600` | Longest coordinator wait, in seconds. Lower it for clients that cut tool calls off early. |
 | `OPENSWARM_MAX_PARALLEL` | `8` | Most worker turns that run at the same time. Other woken workers wait for a free slot. |
 | `OPENSWARM_TURN_TIMEOUT` | `3600` | Seconds one worker turn may run before it is stopped and reported as `[error]`. |
+| `OPENSWARM_CLAUDE_BIN` | the coordinator's own Claude Code, else `claude` on PATH | Which Claude Code binary runs Claude workers |
 | `OPENSWARM_HOME` | `~/.openswarm` | Where swarms are stored |
 
 ## 🩹 Troubleshooting
@@ -274,8 +275,9 @@ The worker CLI has no credentials of its own. Run it once in a terminal and log 
 <details>
 <summary><b><code>[error] … does not support &lt;model&gt;</code></b></summary>
 
-The worker CLI is older than your account's default model. Update it (`claude update`),
-or give the worker a `model` when adding it.
+The worker CLI is older than your account's default model. Claude workers already run the
+same Claude Code as the coordinator when they can find it; otherwise update the `claude` on
+your PATH (`claude update`), point `OPENSWARM_CLAUDE_BIN` at a newer one, or give the worker a `model`.
 </details>
 
 <details>

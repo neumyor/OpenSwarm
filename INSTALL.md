@@ -60,9 +60,12 @@ For each CLI that exists, run a quick headless check:
 
 | CLI | Check | Works if |
 |---|---|---|
-| `claude` | `claude -p "Reply with OK"` | it prints OK |
+| `claude` | `"${CLAUDE_CODE_EXECPATH:-claude}" -p "Reply with OK"` | it prints OK |
 | `codex` | `codex exec --skip-git-repo-check "Reply with OK"` | it prints OK |
 | `dsh` | `dsh --profile headless "Reply with OK"` | it prints OK (needs `DEEPSEEK_API_KEY` or a provider key in the environment) |
+
+Inside Claude Code, `CLAUDE_CODE_EXECPATH` is the Claude Code you are running in, and
+Claude workers use that same binary. Outside it, the check uses `claude` from PATH.
 
 If the `dsh` check works but dsh workers later fail on their first tool call with a
 provider error, the profile's default model does not handle tool calls. Tell the

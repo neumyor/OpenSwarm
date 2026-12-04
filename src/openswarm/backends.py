@@ -135,9 +135,23 @@ class ClaudeBackend(Backend):
     name = "claude"
     binary = "claude"
 
+    @staticmethod
+    def executable() -> str:
+        """``$OPENSWARM_CLAUDE_BIN``, else the Claude Code running the coordinator
+        (``$CLAUDE_CODE_EXECPATH``), else ``claude`` on PATH. Preferring the
+        coordinator's own binary matters when an app bundles a newer Claude Code
+        than the one on PATH, which may not support the account's default model."""
+        for candidate in (os.environ.get("OPENSWARM_CLAUDE_BIN"), os.environ.get("CLAUDE_CODE_EXECPATH")):
+            if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+                return candidate
+        return "claude"
+
+    def available(self) -> bool:
+        return shutil.which(self.executable()) is not None
+
     def launch(self, member, server, swarm_dir):
         updates: dict[str, Any] = {}
-        argv = [self.binary, "-p", "--output-format", "json"]
+        argv = [self.executable(), "-p", "--output-format", "json"]
         if member.get("session_ready"):
             argv += ["--resume", member["session"]]
         elif member.get("fork_session"):
