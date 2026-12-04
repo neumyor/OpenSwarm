@@ -2,15 +2,16 @@
 
 You are an AI agent and a user has asked you to install OpenSwarm from
 `https://github.com/neumyor/OpenSwarm`. Follow these steps in order. Run every
-command yourself. Do not ask the user anything unless a step tells you to.
+command yourself. Ask the user only where a step tells you to.
 
-OpenSwarm is an MCP server. You register one command with the user's agent
-client (the "harness"), and the client starts the server when it needs it. Nothing
-runs in the background until a swarm is started.
+OpenSwarm is an MCP server. You install it once as a command-line tool, then
+register that command with the user's agent client (the "harness"). The client
+starts the server when it needs it. Nothing runs in the background until a swarm
+is started, and starting the server needs no network.
 
 ---
 
-## Step 1: Check the prerequisites
+## Step 1: Install the `openswarm` command
 
 ```bash
 uv --version
@@ -21,14 +22,29 @@ If `uv` is missing, install it, then run `uv --version` again:
 - macOS / Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh` (then open a new shell, or `source $HOME/.local/bin/env`)
 - Windows (PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
 
-Download OpenSwarm and check that it runs. This also caches it, so the first
-start inside the client is fast:
+Install OpenSwarm:
 
 ```bash
-uvx --from git+https://github.com/neumyor/OpenSwarm openswarm --version
+uv tool install git+https://github.com/neumyor/OpenSwarm
 ```
 
-Expected output: `openswarm <version>`.
+If uv says it is already installed, upgrade it instead: `uv tool upgrade openswarm-mcp`.
+
+If the download fails with a network error, run the same command again: it only
+needs GitHub during installation.
+
+Find the absolute path of the installed command. You will register this path in
+Step 4, written below as `<OPENSWARM>`:
+
+```bash
+echo "$(uv tool dir --bin)/openswarm"          # macOS / Linux
+"$(uv tool dir --bin)/openswarm" --version      # expect: openswarm <version>
+```
+
+On Windows the path is `<output of uv tool dir --bin>\openswarm.exe`.
+
+Always register the absolute path. Desktop clients (Claude Desktop, Cursor,
+Windsurf) often do not see the shell's `PATH`.
 
 ## Step 2: Find the worker CLIs
 
@@ -58,15 +74,39 @@ Pick the **worker backend**, written as `<BACKEND>` below:
 2. Otherwise, the first one that passed, in the order `claude`, `codex`, `dsh`.
 3. If none passed, stop and tell the user: "OpenSwarm needs one of Claude Code, Codex or DeepSeek Harness installed and logged in to run workers. Install one, log in, and ask me again."
 
-## Step 3: Register the MCP server with the harness
+## Step 3: Ask the user one question (Claude Code workers only)
 
-Use the section for the harness **you are running in**. If OpenSwarm is already
-registered under the name `openswarm`, replace that entry rather than adding a second one.
+Skip this step unless `<BACKEND>` is `claude`. Codex and dsh workers already run
+commands inside their own sandbox.
+
+By default, Claude Code workers may edit files and run git, but they cannot run
+any other command, so they cannot run the project's tests. Ask the user exactly this:
+
+> Should OpenSwarm's Claude Code workers be allowed to run your test and build
+> commands (pytest, npm test, go test, cargo test, make and similar) without asking?
+> They can then check their own work, but these commands run your project's code.
+
+- If the user says yes, add `OPENSWARM_CLAUDE_TOOLS=tests` to the env in Step 4.
+- If the user says no, or does not answer, leave it out.
+
+## Step 4: Register the MCP server with the harness
+
+Use the section for the harness **you are running in**. In every section, replace
+`<OPENSWARM>` with the absolute path from Step 1 and `<BACKEND>` with the backend
+from Step 2. If the user agreed in Step 3, also add the env variable
+`OPENSWARM_CLAUDE_TOOLS=tests`. If OpenSwarm is already registered under the name
+`openswarm`, replace that entry rather than adding a second one.
 
 ### Claude Code
 
 ```bash
-claude mcp add openswarm -s user -e OPENSWARM_BACKEND=<BACKEND> -- uvx --from git+https://github.com/neumyor/OpenSwarm openswarm serve
+claude mcp add openswarm -s user -e OPENSWARM_BACKEND=<BACKEND> -- <OPENSWARM> serve
+```
+
+With the Step 3 permission:
+
+```bash
+claude mcp add openswarm -s user -e OPENSWARM_BACKEND=claude -e OPENSWARM_CLAUDE_TOOLS=tests -- <OPENSWARM> serve
 ```
 
 Check with `claude mcp list`: the list should show `openswarm`.
@@ -74,7 +114,7 @@ Check with `claude mcp list`: the list should show `openswarm`.
 ### Codex
 
 ```bash
-codex mcp add openswarm --env OPENSWARM_BACKEND=<BACKEND> -- uvx --from git+https://github.com/neumyor/OpenSwarm openswarm serve
+codex mcp add openswarm --env OPENSWARM_BACKEND=<BACKEND> -- <OPENSWARM> serve
 ```
 
 Then open `~/.codex/config.toml`, find the `[mcp_servers.openswarm]` table that the
@@ -101,8 +141,8 @@ The user patch layer for every profile is `$DSH_HOME/cordis.patch.yml`, and
       config:
         serverName: openswarm
         transport: stdio
-        command: uvx
-        args: ['--from', 'git+https://github.com/neumyor/OpenSwarm', 'openswarm', 'serve']
+        command: <OPENSWARM>
+        args: ['serve']
         cwd: !!js process.cwd()
         toolCallTimeoutMs: 900000
         env:
@@ -121,8 +161,8 @@ missing and keep any other servers:
 
 ```json
 "openswarm": {
-  "command": "uvx",
-  "args": ["--from", "git+https://github.com/neumyor/OpenSwarm", "openswarm", "serve"],
+  "command": "<OPENSWARM>",
+  "args": ["serve"],
   "env": { "OPENSWARM_BACKEND": "<BACKEND>" },
   "timeout": 900000
 }
@@ -149,45 +189,55 @@ Add this to `mcp` in `~/.config/opencode/opencode.json`:
 ```json
 "openswarm": {
   "type": "local",
-  "command": ["uvx", "--from", "git+https://github.com/neumyor/OpenSwarm", "openswarm", "serve"],
+  "command": ["<OPENSWARM>", "serve"],
   "environment": { "OPENSWARM_BACKEND": "<BACKEND>" }
 }
 ```
 
 ### Any other MCP client
 
-Register a stdio server named `openswarm` with command `uvx`, args
-`--from git+https://github.com/neumyor/OpenSwarm openswarm serve`, and env
-`OPENSWARM_BACKEND=<BACKEND>`. If the client stops tool calls after a fixed
-time, either raise that limit to 15 minutes or add env
+Register a stdio server named `openswarm` with command `<OPENSWARM>`, argument
+`serve`, and env `OPENSWARM_BACKEND=<BACKEND>`. If the client stops tool calls
+after a fixed time, either raise that limit to 15 minutes or add env
 `OPENSWARM_WAIT_TIMEOUT=<seconds a bit below the limit>`.
 
-## Step 4: Optional settings
+## Step 5: Optional settings
 
 Add these as extra env entries next to `OPENSWARM_BACKEND`, and only when the user asks:
 
 | Env | Effect |
 |---|---|
 | `OPENSWARM_WORKER_MODE=full` | Workers skip all permission prompts. Use only in a disposable checkout or container. |
-| `OPENSWARM_CLAUDE_TOOLS=Bash(pytest:*),Bash(npm test:*)` | Extra tools Claude workers may use in safe mode. |
+| `OPENSWARM_CLAUDE_TOOLS=tests,Bash(./scripts/check.sh:*)` | Extra commands Claude workers may run in safe mode. `tests` is the preset from Step 3; add more Claude Code permission rules after it, separated by commas. |
 | `OPENSWARM_WAIT_TIMEOUT=50` | Shorter coordinator waits for clients with strict tool time limits. |
+| `OPENSWARM_MAX_PARALLEL=4` | At most this many worker turns at once (default 8). |
+| `OPENSWARM_TURN_TIMEOUT=1800` | Stop a worker turn after this many seconds (default 3600). |
 
-## Step 5: Tell the user
+## Step 6: Tell the user
 
 Say this, filling in the parts in angle brackets:
 
 > OpenSwarm is installed for <harness>. Workers will run on <BACKEND>.
 > Restart <harness> (or reload its MCP servers) so the `openswarm` tools appear.
 > Then ask for a swarm, for example: "Use a swarm to add tests for every module
-> in src/: one worker per module and a verifier." To watch it live, run
-> `uvx --from git+https://github.com/neumyor/OpenSwarm openswarm board`.
+> in src/: one worker per module and a reviewer." To watch it live in your
+> browser, run `openswarm board` (or `<OPENSWARM> board` if `openswarm` is not on your PATH).
 
 After the restart, you can check the install yourself: you should have the tools
 `swarm`, `post_message`, `read_board` and `swarm_wait`.
+
+## Upgrade
+
+```bash
+uv tool upgrade openswarm-mcp
+```
+
+Then restart the harness.
 
 ## Uninstall
 
 - Claude Code: `claude mcp remove openswarm -s user`
 - Codex: `codex mcp remove openswarm`
 - Other clients: delete the `openswarm` entry from the config file.
+- Remove the command: `uv tool uninstall openswarm-mcp`
 - Swarm history is kept in `~/.openswarm/`. Delete that folder to remove it.

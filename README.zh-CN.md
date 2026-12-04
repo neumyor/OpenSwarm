@@ -23,8 +23,9 @@
 <a href="#-快速开始">快速开始</a> ·
 <a href="#-实际效果">实际效果</a> ·
 <a href="#-工作原理">工作原理</a> ·
-<a href="INSTALL.md">安装指南</a> ·
-<a href="#-与-antigravity-对比">对比 Antigravity</a>
+<a href="#-项目由来">项目由来</a> ·
+<a href="#-按需定制">按需定制</a> ·
+<a href="INSTALL.md">安装指南</a>
 </p>
 
 </div>
@@ -46,14 +47,17 @@
 ```
 
 <details>
-<summary><b>想自己动手？Claude Code 或 Codex 只需一条命令</b></summary>
+<summary><b>想自己动手？Claude Code 或 Codex 只需两条命令</b></summary>
 
 ```bash
-# Claude Code
-claude mcp add openswarm -s user -e OPENSWARM_BACKEND=claude -- uvx --from git+https://github.com/neumyor/OpenSwarm openswarm serve
+# 1. 安装命令行工具（只需一次；以后用 uv tool upgrade openswarm-mcp 升级）
+uv tool install git+https://github.com/neumyor/OpenSwarm
 
-# Codex（之后在 ~/.codex/config.toml 的 [mcp_servers.openswarm] 下设置 tool_timeout_sec = 900）
-codex mcp add openswarm --env OPENSWARM_BACKEND=codex -- uvx --from git+https://github.com/neumyor/OpenSwarm openswarm serve
+# 2a. Claude Code。加上 -e OPENSWARM_CLAUDE_TOOLS=tests 可以让工作者运行你的测试
+claude mcp add openswarm -s user -e OPENSWARM_BACKEND=claude -- "$(uv tool dir --bin)/openswarm" serve
+
+# 2b. Codex（之后在 ~/.codex/config.toml 的 [mcp_servers.openswarm] 下设置 tool_timeout_sec = 900）
+codex mcp add openswarm --env OPENSWARM_BACKEND=codex -- "$(uv tool dir --bin)/openswarm" serve
 ```
 
 DeepSeek Harness、Gemini CLI、Cursor、Claude Desktop、Windsurf、OpenCode 以及其他客户端的配置方法见 [INSTALL.md](INSTALL.md)。唯一的前提是安装 [`uv`](https://docs.astral.sh/uv/)，并有一个已登录的工作者命令行工具（`claude`、`codex` 或 `dsh`）。
@@ -64,9 +68,9 @@ DeepSeek Harness、Gemini CLI、Cursor、Claude Desktop、Windsurf、OpenCode �
 
 单个智能体处理大任务时只能一步一步来。它读过的所有内容都堆在同一个上下文里，它的工作也只有它自己检查。
 
-真实的团队不是这样工作的。有人负责拆分任务，几个人**同时**完成各自的部分，检查者逐一审查，所有人在同一个地方沟通。Google Antigravity 把这种方式做成了内置的 swarm 模式，让一句提示词能完成的事情大幅增加。但它只能在 Antigravity 里使用。
+真实的团队不是这样工作的。有人负责拆分任务，几个人**同时**完成各自的部分，检查者逐一审查，所有人在同一个地方沟通。Google Antigravity 内置的 swarm 模式就是这样工作的，它让一句提示词能完成的事情大幅增加。但它是闭源的，而且只能在 Antigravity 里运行。
 
-**OpenSwarm 把 swarm 模式带到你已经在用的智能体里**，还能让它指挥来自其他厂商的工作者：
+**OpenSwarm 把 swarm 模式带到你已经在用的智能体里**，代码完全开放，可以阅读和修改，还能让你的智能体指挥来自其他厂商的工作者：
 
 - 🧠 **每个部分都有干净的上下文。** 每个工作者是一个完整的智能体会话，只负责自己那一部分。
 - 🏃 **真正并行。** 五个工作者同时编写五个模块，需要时每人一个独立的 git worktree。
@@ -174,9 +178,13 @@ swarm{action:"add", name:"reviewer", backend:"claude", model:"opus", brief:"..."
 
 Claude Code 和 Codex 使用它们自己的模型名称（`claude --model`、`codex -m`）。DeepSeek Harness 使用 dsh 配置中的 `服务商/模型` 写法（见 `~/.dsh/profiles/headless/cordis.patch.yml`）。不填 `model` 时使用命令行工具的默认模型。
 
-## 🧭 与 Antigravity 对比
+## 🔬 项目由来
 
-OpenSwarm 沿用了 Antigravity 内置 swarm 的设计，并让它在 Antigravity 之外运行。
+OpenSwarm 源于一次拆解分析。Google Antigravity 内置了 swarm 模式，我们想弄清楚它是怎样工作的：我们阅读了它为协调者、卡死监控者和总览讲述者内置的 swarm skill，分析了它的工具接口，并研究了真实 swarm 运行时它写下的消息板和成员名单文件。然后我们整理出各个部分如何配合，再从零开始把这套流程重新实现为一个开源的 MCP 服务。项目中没有使用 Antigravity 的任何代码。
+
+我们的目标是提供一个能直接运行、容易读懂的基础，让大家在此之上继续开发和按需定制：修改协调者的工作方法、接入新的引擎、调整唤醒规则、做自己的界面。完整的拆解分析，以及每个部分对应 OpenSwarm 的哪段代码，见 **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**。
+
+### 保留、改动和舍弃了什么
 
 | Antigravity 内置 swarm | OpenSwarm |
 |---|---|
@@ -188,10 +196,28 @@ OpenSwarm 沿用了 Antigravity 内置 swarm 的设计，并让它在 Antigravit
 | 频道、`@#channel` | ✅ |
 | 工作者添加、终止、切换自己的助手 | ✅ |
 | `@` 唤醒，等待时零消耗 | ✅ |
-| 卡死监控（一个定时运行的 LLM 智能体） | ✅ 内置实现，不需要 LLM：`swarm_wait` 返回 `[idle]`，失败时发出 `[error]` |
-| IDE 中的总览面板 | ✅ `openswarm board`（网页）和 `openswarm watch`（终端） |
+| 卡死监控（一个定时运行的 LLM 智能体） | 🔄 改动：用代码实现，不需要 LLM。`swarm_wait` 返回 `[idle]`，回合失败时发出 `[error]` |
+| IDE 中的 Swarm 面板（消息板、成员、总览） | 🔄 改动：`openswarm board`（网页）和 `openswarm watch`（终端） |
 | 协调者结束回合后仍能被唤醒 | ⚠️ 在客户端外部无法做到：协调者只有在 `swarm_wait` 中时才会被唤醒 |
+| 成员分布在多台机器上 | ➖ 舍弃：目前只支持单机 |
 | 只能在 Antigravity 中使用它的模型 | ✅ 任何 MCP 客户端，工作者可以是 Claude、OpenAI、DeepSeek |
+
+## 🧩 按需定制
+
+OpenSwarm 刻意保持精简：约 2000 行 Python 和一个 HTML 页面，不依赖任何框架。每种行为都集中在一个可以直接修改的地方：
+
+| 你想要…… | 修改这里 |
+|---|---|
+| 让协调者用另一种方式带领团队 | [`prompts.py`](src/openswarm/prompts.py)：`COORDINATOR_GUIDE`（作为服务说明发送给智能体） |
+| 修改每个工作者收到的规则 | [`prompts.py`](src/openswarm/prompts.py)：`WORKER_RULES`、`WAKE_PROMPT` |
+| 接入新的工作者引擎（Gemini CLI、OpenCode、你自己的智能体） | [`backends.py`](src/openswarm/backends.py)：一个实现 `launch()` 和 `parse()` 的类 |
+| 修改哪条消息唤醒谁 | [`store.py`](src/openswarm/store.py)：`addressed_to()`、`wake_trigger()` |
+| 修改回合的调度、重试和报错方式 | [`daemon.py`](src/openswarm/daemon.py) |
+| 新增或修改工具 | [`server.py`](src/openswarm/server.py) |
+| 修改消息板样式，或做另一种界面 | [`static/board.html`](src/openswarm/static/board.html)、[`web.py`](src/openswarm/web.py)、[`watch.py`](src/openswarm/watch.py) |
+| 把 swarm 接入其他系统（Slack、数据看板、CI） | 读取 `~/.openswarm/swarms/<id>/board.jsonl` 和 `state.json`，都是普通 JSON |
+
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 讲解了数据格式、工作者的生命周期、唤醒规则，以及接入一个新引擎的完整示例。
 
 ## ⚙️ 配置
 
@@ -201,8 +227,10 @@ OpenSwarm 沿用了 Antigravity 内置 swarm 的设计，并让它在 Antigravit
 |---|---|---|
 | `OPENSWARM_BACKEND` | 当前所在的客户端，否则按 `claude`、`codex`、`dsh` 顺序取第一个已安装的 | 默认的工作者命令行工具 |
 | `OPENSWARM_WORKER_MODE` | `safe` | `safe`：Claude 工作者可以修改文件、运行 git；Codex 和 dsh 工作者在各自的 `workspace-write` 沙箱中运行。`full`：工作者跳过所有权限检查，只应在可以随时丢弃的代码副本或容器中使用 |
-| `OPENSWARM_CLAUDE_TOOLS` | | safe 模式下 Claude 工作者额外允许的工具，例如 `Bash(pytest:*),Bash(npm test:*)` |
+| `OPENSWARM_CLAUDE_TOOLS` | | safe 模式下 Claude 工作者额外允许运行的命令：`tests`（常用的测试和构建命令）和 Claude Code 权限规则，用逗号分隔，例如 `tests,Bash(./scripts/check.sh:*)` |
 | `OPENSWARM_WAIT_TIMEOUT` | `600` | 协调者单次等待的最长时间（秒）。客户端会提前中断工具调用时，把它调低 |
+| `OPENSWARM_MAX_PARALLEL` | `8` | 同时运行的工作者回合数上限，其余被唤醒的工作者排队等待 |
+| `OPENSWARM_TURN_TIMEOUT` | `3600` | 单个工作者回合最长运行时间（秒），超时后停止并以 `[error]` 报告 |
 | `OPENSWARM_HOME` | `~/.openswarm` | swarm 数据的保存位置 |
 
 ## 🩹 常见问题排查
@@ -228,7 +256,7 @@ DeepSeek Harness 中的部分服务商和模型组合不能正确处理工具调
 <details>
 <summary><b>工作者无法运行测试</b></summary>
 
-`safe` 模式下 Claude 工作者只能运行 git。可以用 `OPENSWARM_CLAUDE_TOOLS=Bash(pytest:*)` 放开更多命令，改用 Codex 或 dsh 工作者（命令在沙箱中运行），或在可丢弃的环境中设置 `OPENSWARM_WORKER_MODE=full`。
+`safe` 模式下 Claude 工作者只能修改文件和运行 git。设置 `OPENSWARM_CLAUDE_TOOLS=tests` 可以让它们运行常用的测试和构建命令（pytest、npm test、go test、cargo test、make 等），也可以在后面追加自己的规则（`tests,Bash(./scripts/check.sh:*)`）；或者改用 Codex、dsh 工作者（命令在沙箱中运行），或在可丢弃的环境中设置 `OPENSWARM_WORKER_MODE=full`。
 </details>
 
 <details>
@@ -265,7 +293,7 @@ DeepSeek Harness 中的部分服务商和模型组合不能正确处理工具调
 
 欢迎提交 Issue 和 PR。目前最需要：
 
-- **更多工作者引擎。** Gemini CLI、OpenCode、Cursor CLI…… 在 [`backends.py`](src/openswarm/backends.py) 中实现一个后端大约 50 行。
+- **更多工作者引擎。** Gemini CLI、OpenCode、Cursor CLI…… 在 [`backends.py`](src/openswarm/backends.py) 中实现一个后端大约 50 行，[ARCHITECTURE.md](docs/ARCHITECTURE.md) 里有完整示例。
 - Codex 和 DeepSeek Harness 工作者以及 Windows 上的**测试反馈**。
 - **swarm 用法分享：** 对你有效的任务说明写法和团队组成。
 
@@ -274,6 +302,8 @@ git clone https://github.com/neumyor/OpenSwarm && cd OpenSwarm
 uv venv && uv pip install -e . pytest
 .venv/bin/python -m pytest
 ```
+
+想在自己的智能体里试用本地修改的版本，注册 `<克隆目录>/.venv/bin/openswarm serve` 代替已安装的命令即可。
 
 ## ⭐ 支持我们
 

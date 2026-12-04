@@ -39,8 +39,12 @@ def _json(data: Any) -> str:
 
 
 def _cli(sub: str, swarm: Swarm) -> str:
+    """The command a user can paste into a terminal to run ``openswarm <sub>``."""
     if shutil.which("openswarm"):
         return f"openswarm {sub} {swarm.id}"
+    script = sys.argv[0] if sys.argv and os.path.basename(sys.argv[0]) == "openswarm" else ""
+    if script and os.path.isfile(script):
+        return f"{shlex.quote(os.path.abspath(script))} {sub} {swarm.id}"
     return f"{shlex.quote(sys.executable)} -m openswarm {sub} {swarm.id}"
 
 

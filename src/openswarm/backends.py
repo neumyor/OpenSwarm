@@ -45,16 +45,33 @@ def worker_mode() -> str:
 SAFE_GIT = ("status", "diff", "log", "show", "add", "commit", "branch", "rev-parse")
 
 
+# What ``OPENSWARM_CLAUDE_TOOLS=tests`` lets Claude workers run: the usual ways to run a
+# project's tests and builds. These run project code, so they are opt-in.
+TEST_COMMANDS = (
+    "pytest", "python -m pytest", "python3 -m pytest", "python -m unittest", "python3 -m unittest",
+    "python -m doctest", "python3 -m doctest", "uv run", "tox", "npm test", "npm run", "pnpm test",
+    "pnpm run", "yarn test", "yarn run", "npx vitest", "npx jest", "go test", "go build", "go vet",
+    "cargo test", "cargo build", "cargo check", "make", "mvn test", "gradle test", "./gradlew test",
+    "dotnet test", "swift test",
+)
+
+
 def claude_safe_tools() -> list[str]:
     """Tools a Claude worker may use without asking in ``safe`` mode: the swarm tools,
     the git commands needed to inspect and commit its own work, and whatever the
-    user adds in ``OPENSWARM_CLAUDE_TOOLS`` (comma separated, e.g. ``Bash(pytest:*)``)."""
+    user adds in ``OPENSWARM_CLAUDE_TOOLS``: comma-separated permission rules
+    (e.g. ``Bash(pytest:*)``), where the word ``tests`` stands for ``TEST_COMMANDS``."""
     tools = [f"mcp__{SERVER_NAME}"]
     for cmd in SAFE_GIT:
         # Also the `git -C <dir> ...` form, which reviewers use to look into other workers' worktrees.
         tools += [f"Bash(git {cmd}:*)", f"Bash(git -C * {cmd})", f"Bash(git -C * {cmd} *)"]
-    extra = os.environ.get("OPENSWARM_CLAUDE_TOOLS", "")
-    return tools + [t.strip() for t in extra.split(",") if t.strip()]
+    for item in os.environ.get("OPENSWARM_CLAUDE_TOOLS", "").split(","):
+        item = item.strip()
+        if item == "tests":
+            tools += [f"Bash({cmd}:*)" for cmd in TEST_COMMANDS]
+        elif item:
+            tools.append(item)
+    return tools
 
 
 def git_dir_outside(cwd: str) -> str | None:

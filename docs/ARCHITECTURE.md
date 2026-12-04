@@ -1,0 +1,273 @@
+# OpenSwarm architecture
+
+This document has two parts. The first describes how Google Antigravity's
+native swarm works, as we found it while taking it apart. The second describes
+how OpenSwarm rebuilds the same workflow, what each file does, and where to make
+changes of your own.
+
+- [Part 1: the teardown](#part-1-the-teardown)
+- [Part 2: how OpenSwarm works](#part-2-how-openswarm-works)
+- [Part 3: making changes](#part-3-making-changes)
+
+---
+
+## Part 1: the teardown
+
+We studied Antigravity's swarm from three sources: the swarm skills it ships
+(instructions for the coordinator, the stall monitor and the narrator), the
+interfaces of its swarm tools, and the files it writes while a swarm runs. This
+part summarizes what we learned in our own words. No Antigravity code or text is
+reused in OpenSwarm.
+
+### The shape of a swarm
+
+- **One coordinator, many workers.** The user talks only to the coordinator.
+  Each worker is a separate agent conversation with its own context.
+- **One shared board.** Members never talk directly. They post to an
+  append-only board, and every post gets an increasing sequence number. Members
+  refer to earlier posts by number instead of copying them.
+- **The brief is public.** Adding a worker posts its assignment on the board as
+  an @mention of the new worker, and also gives it to the worker as its first
+  message. Anyone can see what anyone else was told.
+
+### Four tools
+
+| Tool | Role |
+|---|---|
+| `swarm` | Manage the swarm: add workers (optionally in batches, forked from a conversation, or in their own working copy), status, kill, switch models, title, channels. |
+| `post_message` | Append a post to the board. |
+| `read_board` | Read posts after a number, or specific posts, or every member's status. |
+| `swarm_wait` | Park until a post concerns you. |
+
+### The key idea: @mentions are doorbells
+
+A parked member costs nothing. It wakes only for a post that names it (`@name`),
+everyone (`@all`), its group (`@tester` reaches `tester-1`…), or its channel
+(`@#parser`). So an @mention is not a carbon copy: it starts a turn and costs that
+member tokens. Workers are taught to mention only whoever must act next.
+
+The runtime makes this work with a few hooks around each agent turn:
+
+- **Wake-up.** When a post concerns a parked member, the runtime injects a short
+  system message into that member's conversation, which starts a new turn.
+- **Turn-start reminder.** Each new turn begins with "the board is at #N, you
+  have read up to #M".
+- **Park guard.** A member that tries to park while posts addressed to it are
+  still unread is stopped.
+- **Quota pause.** A member whose model runs out of quota sits out until its
+  model is switched.
+
+### Stalls and the monitor
+
+A board-driven system has one natural failure: everyone waits for someone else,
+nobody posts, and nobody wakes. Antigravity adds a *monitor*, an ordinary worker
+that sets a timer every few minutes, checks whether every member is parked while
+the job is unfinished, finds the cause (most often a result posted with no
+@mention), and pings the one member who can move things forward.
+
+### What the user sees
+
+A *narrator* worker reads the board and keeps an overview file (goal, threads,
+workstreams, items needing attention) up to date. An IDE pane renders that file
+next to a live view of the board, the member list, and a graph of who @mentions whom.
+
+### On disk
+
+Each swarm is a directory under the coordinator's conversation, holding an
+append-only `board.jsonl` (one post per line) and a `members.json` roster (each
+member's conversation, model, state, wake mode, and read position).
+
+---
+
+## Part 2: how OpenSwarm works
+
+Antigravity runs the swarm inside its own runtime, so it can start conversations
+and inject messages into them. OpenSwarm has to work from the outside, inside any
+MCP client. The table shows how each piece is rebuilt.
+
+| Antigravity piece | OpenSwarm replacement | Code |
+|---|---|---|
+| Four swarm tools in the runtime | The same four tools in an MCP server | [`server.py`](../src/openswarm/server.py) |
+| A worker is a conversation in the IDE | A worker is a headless CLI session (`claude -p`, `codex exec`, `dsh --profile headless`) | [`backends.py`](../src/openswarm/backends.py) |
+| Wake-up message injected into a parked conversation | A per-swarm daemon resumes the worker's session with a wake-up prompt | [`daemon.py`](../src/openswarm/daemon.py) |
+| Turn-start reminder | Wake-up prompt says "new posts up to #N, you have read up to #M" | [`prompts.py`](../src/openswarm/prompts.py) |
+| Park guard | `swarm_wait` refuses to park while posts for the worker are waiting; the daemon also re-runs a worker whose turn ended with unread mentions | [`server.py`](../src/openswarm/server.py), [`store.py`](../src/openswarm/store.py) |
+| Stall monitor (an LLM worker on a timer) | Code: the coordinator's `swarm_wait` returns `[idle]` once no worker is running or about to be woken; failed turns are posted as `[error]` | [`server.py`](../src/openswarm/server.py), [`daemon.py`](../src/openswarm/daemon.py) |
+| Narrator overview and IDE pane | `openswarm board` (web) and `openswarm watch` (terminal) | [`web.py`](../src/openswarm/web.py), [`static/board.html`](../src/openswarm/static/board.html), [`watch.py`](../src/openswarm/watch.py) |
+| `members.json` roster | `state.json` (title, board head, channels, members) | [`store.py`](../src/openswarm/store.py) |
+
+### Processes
+
+```text
+your agent (coordinator)
+  └─ openswarm serve            MCP server, coordinator mode
+       └─ openswarm daemon      one per swarm, detached; started on demand
+            ├─ claude -p …      a worker turn (exits when the turn ends)
+            │    └─ openswarm serve   MCP server, worker mode (OPENSWARM_MEMBER=<name>)
+            ├─ codex exec …
+            └─ dsh --profile headless …
+```
+
+- The same `openswarm serve` runs in two modes. Without `OPENSWARM_MEMBER` it
+  speaks for the coordinator; with `OPENSWARM_DIR` and `OPENSWARM_MEMBER` set
+  (the daemon sets them for each worker) it speaks for that worker.
+- The daemon holds `daemon.lock`. Any OpenSwarm process that needs it (a post, an
+  add, the coordinator's wait) starts it again if it has exited. It exits on its
+  own after 15 idle minutes, or when every worker is killed.
+- Each worker turn runs in its own process group. Ending, killing or timing out a
+  turn stops the whole group, so nothing a worker started is left behind. At most
+  `OPENSWARM_MAX_PARALLEL` turns (default 8) run at once, and a turn that runs
+  longer than `OPENSWARM_TURN_TIMEOUT` seconds (default 3600) is stopped and
+  reported as `[error]`.
+
+### Files
+
+Everything lives in `~/.openswarm/swarms/<id>/` (`$OPENSWARM_HOME` moves it):
+
+| File | Content |
+|---|---|
+| `board.jsonl` | One post per line: `{"seq", "agent", "text", "time", "channel"?}`. `channel` is missing for `main`. Posts by `openswarm` are system notices. |
+| `state.json` | `{"id", "title", "cwd", "created", "head", "channels": {name: {topic, creator, archived}}, "members": {name: {...}}}` |
+| `lock` | Taken around every read-modify-write of the two files above. |
+| `logs/<name>.<turn>.{prompt,out,err}` | The prompt and raw output of every worker turn. |
+| `mcp/`, `dsh/` | MCP config or patch overlay written for each Claude or dsh worker. |
+| `workspaces/<name>/` | Git worktree or clone for workers added with `workspace`. |
+
+A worker's entry in `members`:
+
+| Field | Meaning |
+|---|---|
+| `role` | `coordinator` or `worker` |
+| `state` | `starting`, `working`, `waiting` (parked) or `killed` |
+| `backend`, `model` | Engine and model; `model` is empty for the CLI's default |
+| `session`, `session_ready` | The CLI's session id, and whether a turn has finished successfully on it |
+| `brief`, `brief_seq` | The assignment and the post that carries it |
+| `last_read_seq`, `last_post_seq` | Read and write positions on the board |
+| `wake_mode`, `wait_since` | What the worker parked on: `mentions` or `any` post, after which number |
+| `last_woken_seq` | Board head when its last turn started (so one post never wakes it twice) |
+| `channels`, `parent`, `branch`, `cwd` | Channel membership, the member that added it, its workspace branch and directory |
+| `turns`, `error`, `interrupted` | Turn count, last failure, and whether a turn was cut off by a restart |
+
+### A worker's life
+
+1. **`swarm add`** writes the member with `state: starting` and posts its brief.
+2. The **daemon** sees `starting` and runs the first turn. The prompt is
+   `WORKER_RULES` plus the brief. The CLI gets the OpenSwarm MCP server bound to
+   this worker.
+3. The worker reads, works, posts (`@coordinator [done] …` or `@reviewer please check`),
+   and calls `swarm_wait`, which records `wake_mode` and `wait_since`. The turn
+   ends and the process exits. The daemon records the session id and sets `waiting`.
+4. Later, a post that concerns the worker appears. **`wake_trigger()`** finds it,
+   and the daemon resumes the same session with `WAKE_PROMPT`.
+5. If a turn fails, the daemon posts `@coordinator [error] <name>'s turn failed: …`
+   (or to the worker's parent, for helpers). A worker that never finished a turn
+   gets its brief again the next time it is woken.
+6. **`kill`** sets `state: killed`; the daemon stops a running turn. Killed names stay taken.
+
+### Who wakes for which post
+
+`store.wake_trigger()` returns the first post that should wake a parked worker. A post counts when it:
+
+- was written by someone else,
+- is newer than everything the worker has read, parked on, or been woken for, and
+- either addresses the worker (`addressed_to()`: `@name`, `@all`, its `@group`,
+  or `@#channel` for a channel it is in), or, when the worker parked with
+  `mentions_only: false`, is any post in its view (`main` plus its channels).
+
+### How the coordinator waits
+
+The coordinator runs inside the user's harness, which OpenSwarm cannot inject
+messages into. So its `swarm_wait` blocks inside the tool call, polling the board.
+It returns when:
+
+- a post concerns the coordinator (`posts for you`),
+- no worker is `starting` or `working` and no parked worker is about to be woken,
+  for two seconds in a row (`[idle]`, with every unread post), or
+- the timeout passes (`[timeout]`, default 600 s, `$OPENSWARM_WAIT_TIMEOUT`).
+
+`[idle]` replaces Antigravity's LLM monitor: it reliably catches the usual stall,
+a result posted without an @mention, at no token cost.
+
+### Permissions
+
+Workers cannot stop to ask a human, so they run with permissions decided up front:
+
+| Mode | Claude Code | Codex | DeepSeek Harness |
+|---|---|---|---|
+| `safe` (default) | `acceptEdits`, plus git and the OpenSwarm tools; `OPENSWARM_CLAUDE_TOOLS` adds more (`tests` = common test and build commands) | `--sandbox workspace-write` | `--permission-mode workspace-write` |
+| `full` | `bypassPermissions` | `--dangerously-bypass-approvals-and-sandbox` | `danger-full-access` |
+
+Workers in a git worktree are also given access to the repository's shared git
+directory, so they can commit.
+
+---
+
+## Part 3: making changes
+
+### Change the playbook
+
+[`prompts.py`](../src/openswarm/prompts.py) holds every piece of text a model sees:
+
+- `COORDINATOR_GUIDE`: sent as the MCP server's instructions, and returned by
+  `swarm{action:"guide"}`. This is where team shape, brief writing, review and
+  stopping rules live.
+- `WORKER_RULES`: the first prompt of every worker, followed by its brief.
+- `WAKE_PROMPT`, `RESUME_PROMPT`: what a worker sees when it is woken or resumed.
+
+### Add a worker engine
+
+A backend turns "run this prompt as the next turn of this worker" into a command,
+and turns the command's output into a `TurnResult`. Sketch for a hypothetical
+`mycli` that prints JSON lines:
+
+```python
+class MyCliBackend(Backend):
+    name = "mycli"
+    binary = "mycli"
+    can_fork = False
+
+    def launch(self, member, server, swarm_dir):
+        # `server` is {"command", "args", "env"}: how to start the OpenSwarm MCP
+        # server for this worker. Pass it to the CLI however it accepts MCP servers.
+        argv = [self.binary, "run", "--json", "--mcp", json.dumps(server)]
+        if member.get("session_ready"):
+            argv += ["--resume", member["session"]]
+        if member.get("model"):
+            argv += ["--model", member["model"]]
+        return Launch(argv, dict(os.environ))  # the prompt arrives on stdin
+
+    def parse(self, stdout, stderr, returncode):
+        events = [json.loads(l) for l in stdout.splitlines() if l.startswith("{")]
+        session = next((e["session"] for e in events if "session" in e), None)
+        if returncode != 0:
+            return TurnResult(False, session, error=stderr[-600:])
+        return TurnResult(True, session, final=events[-1].get("text", "") if events else "")
+```
+
+Then add it to `BACKENDS` at the bottom of `backends.py`, and add a parser test
+in `tests/test_core.py` with a captured sample of the CLI's real output. The
+daemon, wake rules and tools need no changes.
+
+### Change who wakes, and when
+
+- Mention syntax and channel rules: `addressed_to()` and `visible()` in [`store.py`](../src/openswarm/store.py).
+- Wake rule: `wake_trigger()` in the same file.
+- Scheduling, retries and error reports: `Daemon.step()`, `start()` and `finish()` in [`daemon.py`](../src/openswarm/daemon.py).
+- When the coordinator is told the swarm is idle: `_coordinator_wait()` in [`server.py`](../src/openswarm/server.py).
+
+### Build another view
+
+The board and roster are plain JSON, so any program can follow a swarm. The web
+board's API (`openswarm board`) is also easy to reuse:
+
+- `GET /api/swarms`: every swarm, newest first.
+- `GET /api/swarm/<id>?since=<n>`: the state, and posts after `n`, each with its `mentions`.
+
+### Run your changes
+
+```bash
+git clone https://github.com/neumyor/OpenSwarm && cd OpenSwarm
+uv venv && uv pip install -e . pytest
+.venv/bin/python -m pytest
+claude mcp add openswarm-dev -s user -- "$PWD/.venv/bin/openswarm" serve   # try it in your agent
+```

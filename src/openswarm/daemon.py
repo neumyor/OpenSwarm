@@ -20,11 +20,19 @@ from pathlib import Path
 from typing import Any
 
 from . import prompts
-from .backends import BACKENDS, Backend
+from .backends import BACKENDS, Backend, TurnResult
 from .store import LIVE_STATES, MAIN, Swarm, try_lock, wake_trigger
 
 POLL_SECONDS = 0.5
 IDLE_EXIT_SECONDS = 15 * 60
+KILL_GRACE_SECONDS = 10
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        return max(1, int(os.environ.get(name) or default))
+    except ValueError:
+        return default
 SWARM_ENV = ("OPENSWARM_DIR", "OPENSWARM_MEMBER", "OPENSWARM_SWARM")
 
 
@@ -34,6 +42,7 @@ class Turn:
     out_path: Path
     err_path: Path
     started: float
+    stopped_at: float | None = None  # set when the daemon stopped the turn for running too long
 
 
 def _alive(pid: int | None) -> bool:
@@ -60,12 +69,13 @@ def _alive(pid: int | None) -> bool:
     return True
 
 
-def _terminate(pid: int) -> None:
+def _terminate(pid: int, force: bool = False) -> None:
+    """Stop a worker turn and everything it started (it leads its own process group)."""
     try:
         if os.name == "nt":
             subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True)
         else:
-            os.killpg(pid, signal.SIGTERM)
+            os.killpg(pid, signal.SIGKILL if force else signal.SIGTERM)
     except (ProcessLookupError, PermissionError, OSError):
         pass
 
@@ -114,6 +124,10 @@ class Daemon:
         self.swarm = swarm
         self.backends = backends or BACKENDS
         self.turns: dict[str, Turn] = {}
+        # A turn that runs longer than this is stopped and reported as failed.
+        self.turn_timeout = _env_int("OPENSWARM_TURN_TIMEOUT", 60 * 60)
+        # At most this many worker turns run at once; other woken workers wait for a free slot.
+        self.max_parallel = _env_int("OPENSWARM_MAX_PARALLEL", 8)
         self.last_activity = time.time()
         self.last_head = -1
         self.stopping = False
@@ -191,9 +205,15 @@ class Daemon:
     # ---- one pass ------------------------------------------------------------
 
     def step(self) -> None:
+        now = time.time()
         for name, turn in list(self.turns.items()):
             if turn.proc.poll() is not None:
                 self.finish(name, turn)
+            elif turn.stopped_at is None and now - turn.started > self.turn_timeout:
+                turn.stopped_at = now
+                _terminate(turn.proc.pid)
+            elif turn.stopped_at is not None and now - turn.stopped_at > KILL_GRACE_SECONDS:
+                _terminate(turn.proc.pid, force=True)
         state = self.swarm.read_state()
         if state["head"] != self.last_head:
             self.last_head = state["head"]
@@ -205,8 +225,9 @@ class Daemon:
             if member["state"] == "killed":
                 if name in self.turns:
                     _terminate(self.turns.pop(name).proc.pid)
+                    self.swarm.update_member(name, pid=None)
                 continue
-            if name in self.turns:
+            if name in self.turns or len(self.turns) >= self.max_parallel:
                 continue
             if member["state"] != "starting" and not member.get("interrupted"):
                 if messages is None:
@@ -286,6 +307,10 @@ class Daemon:
         with self.swarm.edit() as state:
             member = state["members"][name]
             result = self.backends[member["backend"]].parse(stdout, stderr, turn.proc.returncode)
+            if turn.stopped_at is not None:
+                result = TurnResult(False, result.session, result.final,
+                                    f"the turn ran longer than {self.turn_timeout // 60} min and was stopped "
+                                    "(OPENSWARM_TURN_TIMEOUT)")
             member.update(pid=None, turns=member.get("turns", 0) + 1, error="" if result.ok else result.error)
             if result.session:
                 member["session"] = result.session

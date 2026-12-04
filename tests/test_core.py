@@ -60,6 +60,8 @@ class FakeBackend(Backend):
         return Launch([sys.executable, "-c", self.script, str(swarm_dir), member["name"]], {})
 
     def parse(self, stdout, stderr, returncode):
+        if not stdout.strip():
+            return TurnResult(False, error=f"no output (exit {returncode})")
         data = json.loads(stdout.strip().splitlines()[-1])
         return TurnResult(data["ok"], session=data.get("session"), error=data.get("error", ""))
 
@@ -235,3 +237,44 @@ def test_dsh_model_overlay_and_git_dir(tmp_path):
     assert added == str((repo / ".git").resolve())
     with pytest.raises(ValueError):
         DshBackend.split_model("no-provider")
+
+
+def test_claude_tools_presets(monkeypatch):
+    from openswarm.backends import claude_safe_tools
+    monkeypatch.delenv("OPENSWARM_CLAUDE_TOOLS", raising=False)
+    base = claude_safe_tools()
+    assert "mcp__openswarm" in base and "Bash(git commit:*)" in base and "Bash(pytest:*)" not in base
+    monkeypatch.setenv("OPENSWARM_CLAUDE_TOOLS", "tests, Bash(./run.sh:*)")
+    tools = claude_safe_tools()
+    assert "Bash(pytest:*)" in tools and "Bash(python3 -m doctest:*)" in tools and "Bash(./run.sh:*)" in tools
+
+
+def test_turn_timeout_stops_and_reports(tmp_path):
+    swarm = Swarm.create("t", cwd=str(tmp_path))
+    _add(swarm, "w")
+    daemon = Daemon(swarm, {"fake": FakeBackend("import time; time.sleep(60)")})
+    daemon.turn_timeout = 1
+    daemon.step()
+    proc = daemon.turns["w"].proc
+    _run_until(daemon, lambda s: s["members"]["w"].get("turns") == 1 and not daemon.turns)
+    assert proc.poll() is not None
+    last = swarm.messages(0)[-1]
+    assert last["agent"] == "openswarm" and "longer than" in last["text"]
+
+
+def test_parallel_turns_are_capped(tmp_path):
+    swarm = Swarm.create("t", cwd=str(tmp_path))
+    for name in ("a", "b", "c"):
+        _add(swarm, name)
+    daemon = Daemon(swarm, {"fake": FakeBackend("import time; time.sleep(60)")})
+    daemon.max_parallel = 2
+    daemon.step()
+    assert len(daemon.turns) == 2
+    assert sum(m["state"] == "starting" for m in swarm.read_state()["members"].values()) == 1
+    for name in list(daemon.turns):
+        swarm.update_member(name, state="killed")
+    daemon.step()
+    daemon.step()
+    assert list(daemon.turns) == ["c"]
+    swarm.update_member("c", state="killed")
+    daemon.step()

@@ -23,8 +23,9 @@ One coordinator. Many workers. One shared board.
 <a href="#-quick-start">Quick start</a> ·
 <a href="#-see-it-work">Demo</a> ·
 <a href="#-how-it-works">How it works</a> ·
-<a href="INSTALL.md">Install guide</a> ·
-<a href="#-coming-from-antigravity">vs. Antigravity</a>
+<a href="#-where-this-comes-from">Origin</a> ·
+<a href="#-make-it-yours">Make it yours</a> ·
+<a href="INSTALL.md">Install guide</a>
 </p>
 
 </div>
@@ -48,14 +49,17 @@ React screens, one for the tests, and a reviewer.
 ```
 
 <details>
-<summary><b>Prefer to do it yourself? One command for Claude Code or Codex</b></summary>
+<summary><b>Prefer to do it yourself? Two commands for Claude Code or Codex</b></summary>
 
 ```bash
-# Claude Code
-claude mcp add openswarm -s user -e OPENSWARM_BACKEND=claude -- uvx --from git+https://github.com/neumyor/OpenSwarm openswarm serve
+# 1. Install the command (once; upgrade later with: uv tool upgrade openswarm-mcp)
+uv tool install git+https://github.com/neumyor/OpenSwarm
 
-# Codex (then set tool_timeout_sec = 900 under [mcp_servers.openswarm] in ~/.codex/config.toml)
-codex mcp add openswarm --env OPENSWARM_BACKEND=codex -- uvx --from git+https://github.com/neumyor/OpenSwarm openswarm serve
+# 2a. Claude Code. Add -e OPENSWARM_CLAUDE_TOOLS=tests to let workers run your tests.
+claude mcp add openswarm -s user -e OPENSWARM_BACKEND=claude -- "$(uv tool dir --bin)/openswarm" serve
+
+# 2b. Codex (then set tool_timeout_sec = 900 under [mcp_servers.openswarm] in ~/.codex/config.toml)
+codex mcp add openswarm --env OPENSWARM_BACKEND=codex -- "$(uv tool dir --bin)/openswarm" serve
 ```
 
 DeepSeek Harness, Gemini CLI, Cursor, Claude Desktop, Windsurf, OpenCode and any
@@ -72,11 +76,11 @@ with everything it has read, and nobody checks its work but itself.
 
 Real teams work differently. Someone splits the job, several people build their
 parts **at the same time**, a reviewer checks each part, and everyone talks in
-one place. Google Antigravity ships this as a built-in "swarm" mode, and it
-changes what one prompt can deliver. It only works inside Antigravity, though.
+one place. Google Antigravity's built-in swarm mode works this way, and it
+changes what one prompt can deliver. But it is closed, and it only runs inside Antigravity.
 
-**OpenSwarm brings swarm mode to the agent you already use**, and lets that
-agent lead workers from other vendors:
+**OpenSwarm brings swarm mode to the agent you already use**, as open code you can
+read and change, and lets that agent lead workers from other vendors:
 
 - 🧠 **Fresh context for every piece.** Each worker is a full agent session that
   only holds its own part of the job.
@@ -193,9 +197,20 @@ Claude Code and Codex take their own model names (`claude --model`, `codex -m`).
 DeepSeek Harness takes `provider/model` as configured in your dsh profile
 (`~/.dsh/profiles/headless/cordis.patch.yml`). Leave `model` out to use the CLI's default.
 
-## 🧭 Coming from Antigravity?
+## 🔬 Where this comes from
 
-OpenSwarm follows the design of Antigravity's built-in swarm and runs it outside Antigravity.
+OpenSwarm started as a teardown. Google Antigravity ships a native swarm mode, and
+we wanted to know how it works. We read the swarm skills it ships for the coordinator,
+the stall monitor and the narrator, looked at its tool interfaces, and studied the
+board and roster files it writes while a real swarm runs. Then we wrote down how
+the pieces fit together, and rebuilt the workflow from scratch as an open MCP server.
+No Antigravity code is used.
+
+The goal is a working, readable base that anyone can build on: change the playbook,
+add an engine, change the wake rules, or build your own UI. The full teardown, and
+how each part maps to OpenSwarm's code, is in **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+
+### What we kept, changed and left out
 
 | Antigravity native swarm | OpenSwarm |
 |---|---|
@@ -207,10 +222,30 @@ OpenSwarm follows the design of Antigravity's built-in swarm and runs it outside
 | Channels, `@#channel` | ✅ |
 | Workers add, kill and switch their own helpers | ✅ |
 | `@mention` wakeups, free while parked | ✅ |
-| Stall monitor (an LLM agent on a timer) | ✅ built in without an LLM: `[idle]` from `swarm_wait`, `[error]` posts |
-| Narrator overview in the IDE | ✅ `openswarm board` (web) and `openswarm watch` (terminal) |
+| Stall monitor (an LLM agent on a timer) | 🔄 Changed: done in code, no LLM needed. `swarm_wait` returns `[idle]`; failed turns are posted as `[error]` |
+| Swarm pane in the IDE (board, members, narrator overview) | 🔄 Changed: `openswarm board` (web) and `openswarm watch` (terminal) |
 | Wakes the coordinator after it has ended its turn | ⚠️ Not possible from outside a harness: the coordinator is woken only while it is in `swarm_wait` |
+| Members on several machines | ➖ Left out: one machine for now |
 | Runs only in Antigravity, on its models | ✅ Any MCP harness, with Claude, OpenAI and DeepSeek workers |
+
+## 🧩 Make it yours
+
+OpenSwarm is small on purpose: about 2,000 lines of Python and one HTML page, with
+no framework. Every behaviour lives in one place you can change:
+
+| You want to… | Change |
+|---|---|
+| Teach the coordinator a different way to run a team | [`prompts.py`](src/openswarm/prompts.py): `COORDINATOR_GUIDE` (sent as the server's instructions) |
+| Change what every worker is told | [`prompts.py`](src/openswarm/prompts.py): `WORKER_RULES`, `WAKE_PROMPT` |
+| Add a worker engine (Gemini CLI, OpenCode, your own agent) | [`backends.py`](src/openswarm/backends.py): a class with `launch()` and `parse()` |
+| Change who wakes up for which post | [`store.py`](src/openswarm/store.py): `addressed_to()`, `wake_trigger()` |
+| Change how turns are scheduled, retried or reported | [`daemon.py`](src/openswarm/daemon.py) |
+| Add or change a tool | [`server.py`](src/openswarm/server.py) |
+| Restyle the board, or build another view | [`static/board.html`](src/openswarm/static/board.html), [`web.py`](src/openswarm/web.py), [`watch.py`](src/openswarm/watch.py) |
+| Plug the swarm into something else (Slack, a dashboard, CI) | Read `~/.openswarm/swarms/<id>/board.jsonl` and `state.json`: plain JSON |
+
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the data formats, a worker's
+life cycle, the wake rules, and a worked example of adding an engine.
 
 ## ⚙️ Configuration
 
@@ -220,8 +255,10 @@ Set these as env vars on the MCP server entry:
 |---|---|---|
 | `OPENSWARM_BACKEND` | the harness you run in, else the first of `claude`, `codex`, `dsh` on PATH | Default worker CLI |
 | `OPENSWARM_WORKER_MODE` | `safe` | `safe`: Claude workers may edit files and run git; Codex and dsh workers run in their `workspace-write` sandbox. `full`: workers skip every permission check. Only use it in a disposable checkout or container. |
-| `OPENSWARM_CLAUDE_TOOLS` | | Extra tools for Claude workers in safe mode, e.g. `Bash(pytest:*),Bash(npm test:*)` |
+| `OPENSWARM_CLAUDE_TOOLS` | | Extra commands for Claude workers in safe mode: `tests` (common test and build commands) and/or Claude Code permission rules, comma-separated, e.g. `tests,Bash(./scripts/check.sh:*)` |
 | `OPENSWARM_WAIT_TIMEOUT` | `600` | Longest coordinator wait, in seconds. Lower it for clients that cut tool calls off early. |
+| `OPENSWARM_MAX_PARALLEL` | `8` | Most worker turns that run at the same time. Other woken workers wait for a free slot. |
+| `OPENSWARM_TURN_TIMEOUT` | `3600` | Seconds one worker turn may run before it is stopped and reported as `[error]`. |
 | `OPENSWARM_HOME` | `~/.openswarm` | Where swarms are stored |
 
 ## 🩹 Troubleshooting
@@ -252,9 +289,11 @@ model that does, such as `model:"<provider>/deepseek-v4.1-flash-mb"`.
 <details>
 <summary><b>Workers cannot run the tests</b></summary>
 
-In `safe` mode, Claude workers may only run git. Allow more with
-`OPENSWARM_CLAUDE_TOOLS=Bash(pytest:*)`, use Codex or dsh workers (they get a
-sandboxed shell), or use `OPENSWARM_WORKER_MODE=full` in a throwaway environment.
+In `safe` mode, Claude workers may only edit files and run git. Set
+`OPENSWARM_CLAUDE_TOOLS=tests` to let them run common test and build commands
+(pytest, npm test, go test, cargo test, make…), add your own rules after it
+(`tests,Bash(./scripts/check.sh:*)`), use Codex or dsh workers (they get a sandboxed
+shell), or use `OPENSWARM_WORKER_MODE=full` in a throwaway environment.
 </details>
 
 <details>
@@ -297,7 +336,7 @@ and `resume`. Workers that were interrupted continue where they stopped.
 
 Issues and PRs are welcome. Wanted most:
 
-- **More worker engines.** Gemini CLI, OpenCode, Cursor CLI… A backend is about 50 lines in [`backends.py`](src/openswarm/backends.py).
+- **More worker engines.** Gemini CLI, OpenCode, Cursor CLI… A backend is about 50 lines in [`backends.py`](src/openswarm/backends.py); [ARCHITECTURE.md](docs/ARCHITECTURE.md) walks through one.
 - **Test reports** for Codex and DeepSeek Harness workers, and Windows.
 - **Swarm recipes:** briefs and team shapes that worked well for you.
 
@@ -306,6 +345,9 @@ git clone https://github.com/neumyor/OpenSwarm && cd OpenSwarm
 uv venv && uv pip install -e . pytest
 .venv/bin/python -m pytest
 ```
+
+To run your local copy inside your agent, register `<path to clone>/.venv/bin/openswarm serve`
+instead of the installed command.
 
 ## ⭐ Support
 
