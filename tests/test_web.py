@@ -64,6 +64,7 @@ def test_swarm_api(board, tmp_path):
     swarms = json.loads(body)["swarms"]
     assert [s["id"] for s in swarms] == [swarm.id]
     assert swarms[0]["head"] == 3 and swarms[0]["live_workers"] == ["parser"]
+    assert swarms[0]["working"] == ["parser"] and swarms[0]["workers"] == 1
 
     status, ctype, body = fetch(f"{board}/api/swarm/{swarm.id}?since=0")
     assert status == 200 and ctype.startswith("application/json")

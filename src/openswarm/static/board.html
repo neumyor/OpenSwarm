@@ -3,28 +3,82 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
-<title>OpenSwarm board</title>
-<link rel="icon" type="image/png" href="/favicon.png">
+<meta name="color-scheme" content="light dark">
+<title>OpenSwarm</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23F7A531'/%3E%3Cstop offset='1' stop-color='%23E8590C'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cg fill='%23fff'%3E%3Ccircle cx='16' cy='16' r='3.2'/%3E%3Ccircle cx='16' cy='7.5' r='2'/%3E%3Ccircle cx='23.4' cy='11.8' r='2'/%3E%3Ccircle cx='23.4' cy='20.2' r='2'/%3E%3Ccircle cx='16' cy='24.5' r='2'/%3E%3Ccircle cx='8.6' cy='20.2' r='2'/%3E%3Ccircle cx='8.6' cy='11.8' r='2'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="alternate icon" type="image/png" href="/favicon.png">
+<script>
+  // Apply the saved (or system) theme and language before the first paint.
+  (function () {
+    var d = document.documentElement, pref = "auto", lang = null;
+    try { pref = localStorage.getItem("openswarm.theme") || "auto"; lang = localStorage.getItem("openswarm.lang"); } catch (e) {}
+    var dark = pref === "dark" || (pref !== "light" && window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches);
+    d.dataset.theme = dark ? "dark" : "light";
+    if (lang !== "zh" && lang !== "en") {
+      var tz = "";
+      try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+      var inChina = /^(Asia\/(Shanghai|Chongqing|Chungking|Harbin|Urumqi|Kashgar)|PRC)$/.test(tz);
+      var first = (navigator.languages && navigator.languages[0]) || navigator.language || "";
+      lang = inChina || /^zh\b/i.test(first) ? "zh" : "en";
+    }
+    d.lang = lang === "zh" ? "zh-CN" : "en";
+  })();
+</script>
 <style>
 :root {
-  --bg: #0B1020;
-  --bar: #0d1329;
-  --panel: #111832;
-  --panel-2: #151d3b;
-  --panel-3: #1a2347;
-  --border: #232c52;
-  --text: #E6E9F2;
-  --muted: #8A93B2;
-  --faint: #5d6688;
-  --gold: #F5B544;
-  --amber: #F59E0B;
-  --cyan: #3DD6F5;
-  --ok: #57D98F;
-  --warn: #FF8A5B;
-  --err: #FF6B6B;
-  --radius: 12px;
-  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --bg: #F5F5F7;
+  --sidebar: #EBEBEE;
+  --card: #FFFFFF;
+  --card-2: #F2F2F4;
+  --hover: rgba(0, 0, 0, .045);
+  --selected: #FFFFFF;
+  --text: #1D1D1F;
+  --muted: #6E6E73;
+  --faint: #8E8E93;
+  --line: rgba(0, 0, 0, .08);
+  --accent: #E8720C;
+  --accent-text: #B4520A;
+  --accent-soft: rgba(232, 114, 12, .10);
+  --link: #0066CC;
+  --green: #28A745;
+  --green-text: #1E7B34;
+  --green-soft: rgba(40, 167, 69, .10);
+  --red: #FF3B30;
+  --red-text: #C9201A;
+  --red-soft: rgba(255, 59, 48, .07);
+  --orange-text: #B25A00;
+  --orange-soft: rgba(255, 149, 0, .12);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 2px 10px rgba(0, 0, 0, .035);
+  --av-l: 92%;  --av-s: 70%;  --av-fl: 36%;  --av-fs: 55%;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --bg: #000000;
+  --sidebar: #161618;
+  --card: #1C1C1E;
+  --card-2: #2C2C2E;
+  --hover: rgba(255, 255, 255, .06);
+  --selected: #2C2C2E;
+  --text: #F5F5F7;
+  --muted: #A1A1A6;
+  --faint: #7C7C80;
+  --line: rgba(255, 255, 255, .10);
+  --accent: #FF9F0A;
+  --accent-text: #FFB340;
+  --accent-soft: rgba(255, 159, 10, .14);
+  --link: #4DA3FF;
+  --green: #30D158;
+  --green-text: #4CD964;
+  --green-soft: rgba(48, 209, 88, .14);
+  --red: #FF453A;
+  --red-text: #FF6961;
+  --red-soft: rgba(255, 69, 58, .12);
+  --orange-text: #FFB340;
+  --orange-soft: rgba(255, 159, 10, .14);
+  --shadow: none;
+  --av-l: 26%;  --av-s: 32%;  --av-fl: 80%;  --av-fs: 75%;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
@@ -32,410 +86,416 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  font: 15px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", "Segoe UI", "Microsoft YaHei", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  overflow: hidden;
+}
+button { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+code, pre { font-family: var(--mono); font-size: .86em; }
+code { background: var(--card-2); border-radius: 5px; padding: 1px 5px; }
+pre { display: block; margin: 6px 0; padding: 10px 12px; background: var(--card-2); border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---- sidebar ------------------------------------------------------------ */
+.sidebar {
+  background: var(--sidebar);
+  border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  -webkit-font-smoothing: antialiased;
+  min-height: 0;
 }
-button, select { font: inherit; color: inherit; }
-a { color: var(--cyan); }
-code { font-family: var(--mono); font-size: 12.5px; background: var(--panel-3); border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; }
-
-/* ---- top bar ---------------------------------------------------------- */
-.top {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 14px 24px;
-  background: var(--bar);
-  border-bottom: 1px solid var(--border);
-}
-.brand { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 22px 20px 18px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
 .brand svg { flex: none; }
-.brand-text { min-width: 0; }
-.title-row { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-h1 {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 650;
-  letter-spacing: .01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.badge {
-  flex: none;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-  padding: 1px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  color: var(--muted);
-}
-.badge.done { color: var(--ok); border-color: rgba(87, 217, 143, .35); background: rgba(87, 217, 143, .08); }
-.sub {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 12.5px;
-  min-width: 0;
-}
-.sub .mono { font-family: var(--mono); font-size: 12px; }
-.sub .cwd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46ch; }
-.controls { display: flex; align-items: center; gap: 14px; flex: none; }
-.live { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); }
-.live i { width: 8px; height: 8px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 8px rgba(61, 214, 245, .7); }
-.live.off i { background: var(--err); box-shadow: none; }
-select#picker {
-  appearance: none;
-  -webkit-appearance: none;
-  background: var(--panel-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238A93B2' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  padding: 7px 34px 7px 12px;
-  max-width: 340px;
+.side-label { padding: 0 20px 6px; font-size: 12px; font-weight: 600; color: var(--faint); }
+.swarm-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px 10px; display: flex; flex-direction: column; gap: 2px; }
+.swarm-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  padding: 9px 12px;
   cursor: pointer;
 }
-select#picker:focus { outline: 2px solid rgba(61, 214, 245, .45); outline-offset: 1px; }
-
-/* ---- layout ------------------------------------------------------------ */
-.layout {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 20px;
-  padding: 20px 24px 24px;
-}
-.feed-wrap {
-  position: relative;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  overflow: hidden;
-}
-.feed {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  scroll-behavior: auto;
-}
-.side {
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.panel {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 16px;
-}
-.panel h2 {
-  margin: 0 0 12px;
-  font-size: 12px;
-  font-weight: 650;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-  color: var(--muted);
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-}
-.panel h2 span { font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--faint); }
-
-/* ---- posts ------------------------------------------------------------- */
-.post {
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 12px 16px 13px;
-  transition: background-color .6s ease, border-color .6s ease;
-}
-.post.ok { box-shadow: inset 3px 0 0 rgba(87, 217, 143, .75); border-color: rgba(87, 217, 143, .22); }
-.post.warn { box-shadow: inset 3px 0 0 rgba(255, 138, 91, .85); border-color: rgba(255, 138, 91, .28); }
-.post.sys {
-  background: transparent;
-  border-style: dashed;
-  padding: 8px 14px;
-  color: var(--muted);
-  font-size: 13px;
-}
-.post.sys .who { color: var(--muted) !important; font-style: italic; }
-.post.flash { background: rgba(61, 214, 245, .14); border-color: rgba(61, 214, 245, .7); }
-.meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-  margin-bottom: 6px;
+.swarm-item:hover { background: var(--hover); }
+.swarm-item.on { background: var(--selected); box-shadow: var(--shadow); }
+.swarm-item .t { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.swarm-item .s { margin-top: 1px; font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
+.side-empty { padding: 8px 12px; color: var(--faint); font-size: 13px; }
+.settings { border-top: 1px solid var(--line); padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--muted); }
+.seg { display: inline-flex; background: var(--hover); border-radius: 9px; padding: 2px; }
+.seg button {
+  border: 0;
+  background: none;
+  border-radius: 7px;
+  padding: 3px 10px;
   font-size: 12.5px;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 26px;
 }
-.seq {
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--faint);
-  text-decoration: none;
+.seg button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); font-weight: 600; }
+[data-theme="dark"] .seg button.on { background: #48484A; box-shadow: none; }
+.seg svg { width: 15px; height: 15px; }
+
+/* ---- main column -------------------------------------------------------- */
+.main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.bar { flex: none; display: flex; align-items: flex-start; gap: 14px; padding: 26px 36px 18px; }
+.menu-btn { display: none; flex: none; border: 0; background: var(--hover); border-radius: 9px; width: 36px; height: 36px; cursor: pointer; align-items: center; justify-content: center; margin-top: 2px; }
+.head { flex: 1; min-width: 0; }
+.title-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+h1 { margin: 0; font-size: 26px; line-height: 1.25; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--hover); color: var(--muted); }
+.pill.working { background: var(--green-soft); color: var(--green-text); }
+.sub { margin-top: 4px; color: var(--muted); font-size: 13.5px; }
+.conn { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--faint); margin-top: 8px; white-space: nowrap; }
+.conn i, .dot { flex: none; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.conn.off i { background: var(--red); }
+.conn.off { color: var(--red-text); }
+
+.content { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; padding: 0 36px 24px; }
+.feed-wrap { position: relative; min-height: 0; display: flex; flex-direction: column; }
+.feed { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 2px 2px 24px; }
+.side { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 2px 2px 24px; }
+
+/* ---- posts -------------------------------------------------------------- */
+.day { align-self: center; margin: 10px 0 4px; font-size: 12.5px; font-weight: 600; color: var(--faint); }
+.post {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 12px;
+  background: var(--card);
+  border-radius: 16px;
+  padding: 14px 18px 15px 14px;
+  box-shadow: var(--shadow);
+  transition: background-color .5s ease;
 }
-.seq:hover { color: var(--muted); }
-.who { font-weight: 650; font-size: 13.5px; }
-.to { color: var(--muted); }
-.to .at { margin-left: 3px; }
-.chan {
-  font-size: 11.5px;
-  color: var(--cyan);
-  border: 1px solid rgba(61, 214, 245, .35);
-  background: rgba(61, 214, 245, .07);
-  border-radius: 999px;
-  padding: 0 8px;
+.post.err { background: linear-gradient(var(--red-soft), var(--red-soft)), var(--card); }
+.post.flash { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--card); }
+.note { align-self: center; max-width: 80%; text-align: center; font-size: 13px; color: var(--muted); padding: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note.flash { color: var(--accent-text); }
+.av {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -.02em;
+  background: hsl(var(--h) var(--av-s) var(--av-l));
+  color: hsl(var(--h) var(--av-fs) var(--av-fl));
+  flex: none;
 }
-.when { margin-left: auto; color: var(--faint); font-size: 12px; white-space: nowrap; }
-.when .rel { margin-left: 6px; }
-.body {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
+.av.sys { background: var(--card-2); color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.who { font-weight: 650; font-size: 14.5px; }
+.to { color: var(--muted); font-size: 13.5px; }
+.to .at { margin-left: 4px; }
+.chan { font-size: 12px; font-weight: 500; color: var(--muted); background: var(--card-2); border-radius: 6px; padding: 0 7px; }
+.status { font-size: 12px; font-weight: 600; border-radius: 6px; padding: 0 7px; }
+.status.ok { color: var(--green-text); background: var(--green-soft); }
+.status.err { color: var(--red-text); background: var(--red-soft); }
+.status.warn { color: var(--orange-text); background: var(--orange-soft); }
+.when { margin-left: auto; font-size: 12.5px; color: var(--faint); white-space: nowrap; }
+.when a { color: inherit; text-decoration: none; margin-left: 8px; }
+.when a:hover { color: var(--muted); }
+.body { margin-top: 3px; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.body .h { display: inline-block; margin-top: 2px; font-size: 1.02em; }
 .body.collapsed {
-  max-height: calc(1.55em * 12);
+  max-height: calc(1.6em * 12);
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent);
-  mask-image: linear-gradient(to bottom, #000 72%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
+  mask-image: linear-gradient(to bottom, #000 70%, transparent);
 }
 .at {
   font-weight: 600;
-  border-radius: 4px;
-  padding: 0 3px;
-  background: color-mix(in srgb, currentColor 13%, transparent);
+  color: hsl(var(--h) var(--av-fs) calc(var(--av-fl) - 2%));
 }
-a.ref {
-  color: var(--cyan);
-  text-decoration: none;
-  border-bottom: 1px dotted rgba(61, 214, 245, .6);
-  font-family: var(--mono);
-  font-size: .93em;
-  cursor: pointer;
-}
-a.ref:hover { border-bottom-style: solid; }
-.tag-done { color: var(--ok); font-weight: 600; }
-.tag-warn { color: var(--warn); font-weight: 600; }
-.more {
-  margin-top: 6px;
-  background: none;
-  border: 0;
-  padding: 0;
-  color: var(--gold);
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
+.at.all { color: var(--text); }
+a.ref { color: var(--link); text-decoration: none; }
+a.ref:hover, a.link:hover { text-decoration: underline; }
+a.link { color: var(--link); text-decoration: none; }
+.tag { font-weight: 600; }
+.tag-ok { color: var(--green-text); }
+.tag-err { color: var(--red-text); }
+.tag-warn { color: var(--orange-text); }
+.more { margin-top: 6px; background: none; border: 0; padding: 0; color: var(--link); font-size: 13.5px; cursor: pointer; }
 .more:hover { text-decoration: underline; }
-.notice {
-  margin: auto;
-  max-width: 460px;
-  text-align: center;
-  color: var(--muted);
-  padding: 40px 20px;
-}
-.notice h3 { color: var(--text); margin: 14px 0 6px; font-size: 16px; font-weight: 650; }
-.notice p { margin: 6px 0; }
 #newbtn {
   position: absolute;
   left: 50%;
-  bottom: 18px;
+  bottom: 22px;
   transform: translateX(-50%);
-  background: var(--gold);
-  color: #1b1405;
+  background: var(--text);
+  color: var(--bg);
   border: 0;
   border-radius: 999px;
-  padding: 7px 16px;
-  font-weight: 650;
-  font-size: 13px;
+  padding: 8px 18px;
+  font-size: 13.5px;
+  font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, .45);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .18);
 }
-#newbtn[hidden] { display: none; }
+.notice { margin: auto; max-width: 420px; text-align: center; color: var(--muted); padding: 60px 20px; }
+.notice svg { opacity: .9; }
+.notice h3 { color: var(--text); margin: 16px 0 6px; font-size: 19px; font-weight: 650; letter-spacing: -.01em; }
+.notice p { margin: 6px 0; font-size: 14px; }
 
-/* ---- members ----------------------------------------------------------- */
-.members { display: flex; flex-direction: column; gap: 10px; }
-.member {
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 10px 12px;
+/* ---- team panel ---------------------------------------------------------- */
+.panel { background: var(--card); border-radius: 16px; box-shadow: var(--shadow); padding: 16px 8px 8px; }
+.panel h2 { margin: 0 10px 8px; font-size: 15px; font-weight: 650; display: flex; justify-content: space-between; align-items: baseline; }
+.panel h2 span { font-size: 13px; font-weight: 400; color: var(--muted); }
+.member { border-radius: 12px; }
+.member + .member { margin-top: 2px; }
+.member.killed { opacity: .55; }
+.member summary {
+  list-style: none;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  cursor: pointer;
 }
-.member.killed { opacity: .5; }
-.m-row { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.m-name { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.m-state { color: var(--muted); font-size: 12px; }
-.m-role {
-  font-size: 10.5px;
-  letter-spacing: .06em;
-  text-transform: uppercase;
-  color: var(--gold);
-  border: 1px solid rgba(245, 181, 68, .35);
-  border-radius: 999px;
-  padding: 0 7px;
-}
-.unread {
-  margin-left: auto;
-  flex: none;
-  font-size: 11.5px;
-  font-weight: 650;
-  color: #08202a;
-  background: var(--cyan);
-  border-radius: 999px;
-  padding: 0 8px;
-}
-.m-info { margin-top: 4px; padding-left: 19px; color: var(--muted); font-size: 12.5px; }
-.m-info .mono { font-family: var(--mono); font-size: 11.5px; }
-.m-info div { overflow: hidden; text-overflow: ellipsis; }
-.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
-.chips .chan { font-size: 11px; }
-.m-err {
-  margin-top: 6px;
-  color: var(--err);
-  background: rgba(255, 107, 107, .08);
-  border: 1px solid rgba(255, 107, 107, .25);
-  border-radius: 8px;
-  padding: 6px 8px;
-  font-size: 12px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-height: 8.5em;
-  overflow-y: auto;
-}
-details.brief { margin-top: 6px; font-size: 12.5px; }
-details.brief summary { cursor: pointer; color: var(--faint); list-style: none; }
-details.brief summary::-webkit-details-marker { display: none; }
-details.brief summary::before { content: "▸ "; }
-details.brief[open] summary::before { content: "▾ "; }
-details.brief summary:hover { color: var(--muted); }
-details.brief div {
-  margin-top: 6px;
-  color: var(--muted);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-height: 16em;
-  overflow-y: auto;
-  border-left: 2px solid var(--border);
-  padding-left: 10px;
-}
-.dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
-.st-working { background: var(--gold); animation: pulse 1.6s ease-out infinite; }
-.st-starting { background: var(--cyan); box-shadow: 0 0 6px rgba(61, 214, 245, .6); }
-.st-waiting { border: 2px solid var(--muted); background: transparent; }
-.st-killed { background: #4a5275; }
-@keyframes pulse {
-  0% { box-shadow: 0 0 0 0 rgba(245, 181, 68, .6); }
-  70% { box-shadow: 0 0 0 7px rgba(245, 181, 68, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(245, 181, 68, 0); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .st-working { animation: none; box-shadow: 0 0 0 3px rgba(245, 181, 68, .3); }
-}
-.channel-row { padding: 6px 0; border-top: 1px solid var(--border); font-size: 12.5px; }
-.channel-row:first-of-type { border-top: 0; padding-top: 0; }
+.member summary::-webkit-details-marker { display: none; }
+.member summary:hover { background: var(--hover); }
+.m-name { font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-name small { font-size: 12px; font-weight: 600; color: var(--accent-text); margin-left: 6px; }
+.m-state { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chev { color: var(--faint); transition: transform .2s ease; }
+.member[open] .chev { transform: rotate(90deg); }
+.d-working { background: var(--green); animation: breathe 1.8s ease-in-out infinite; }
+.d-starting { background: var(--accent); }
+.d-waiting { background: var(--faint); opacity: .7; }
+.d-killed { background: transparent; border: 1.5px solid var(--faint); }
+@keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .d-working { animation: none; } }
+.m-err { margin: 0 10px 6px 54px; font-size: 12.5px; color: var(--red-text); background: var(--red-soft); border-radius: 8px; padding: 6px 9px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow-y: auto; }
+.m-more { margin: 0 10px 10px 54px; font-size: 13px; color: var(--muted); }
+.m-more dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; }
+.m-more dt { color: var(--faint); }
+.m-more dd { margin: 0; overflow-wrap: anywhere; color: var(--text); }
+.m-more .mono { font-family: var(--mono); font-size: 12px; }
+.m-brief { margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18em; overflow-y: auto; background: var(--card-2); border-radius: 10px; padding: 9px 11px; color: var(--text); font-size: 13px; line-height: 1.55; }
+.m-brief-label { margin-top: 10px; color: var(--faint); }
+.channel-row { padding: 8px 10px; font-size: 13.5px; }
+.channel-row + .channel-row { border-top: 1px solid var(--line); }
 .channel-row.archived { opacity: .5; }
-.channel-row .topic { color: var(--muted); margin-top: 2px; }
+.channel-row .topic { color: var(--muted); font-size: 13px; margin-top: 2px; }
 
-/* ---- scrollbars -------------------------------------------------------- */
-* { scrollbar-width: thin; scrollbar-color: #2c3766 transparent; }
+/* ---- scrollbars ---------------------------------------------------------- */
+* { scrollbar-width: thin; scrollbar-color: rgba(128, 128, 128, .35) transparent; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: #2c3766; border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, .35); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
 
-/* ---- narrow screens ---------------------------------------------------- */
-@media (max-width: 900px) {
-  body { height: auto; min-height: 100%; }
-  .top { flex-wrap: wrap; padding: 12px 16px; gap: 12px; }
-  .controls { width: 100%; justify-content: space-between; }
-  select#picker { flex: 1; max-width: none; }
-  .layout { display: flex; flex-direction: column; padding: 14px 16px 20px; gap: 16px; }
+/* ---- narrow screens ------------------------------------------------------ */
+.scrim { display: none; }
+@media (max-width: 1080px) {
+  .content { grid-template-columns: minmax(0, 1fr) 280px; gap: 18px; padding: 0 24px 20px; }
+  .bar { padding: 22px 24px 16px; }
+}
+@media (max-width: 860px) {
+  body { display: block; overflow: auto; }
+  .sidebar { position: fixed; inset: 0 auto 0 0; width: 280px; z-index: 20; transform: translateX(-100%); transition: transform .25s ease; }
+  body.menu .sidebar { transform: none; box-shadow: 0 0 40px rgba(0, 0, 0, .25); }
+  body.menu .scrim { display: block; position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, .25); }
+  .menu-btn { display: inline-flex; }
+  .main { min-height: 100%; }
+  .bar { padding: 16px 16px 12px; }
+  h1 { font-size: 22px; }
+  .conn span { display: none; }
+  .content { display: flex; flex-direction: column; padding: 0 16px 20px; gap: 16px; }
   .feed-wrap { height: 72vh; flex: none; }
-  .side { overflow: visible; }
-  .sub .cwd { max-width: 100%; }
+  .side { overflow: visible; padding-bottom: 0; }
 }
 </style>
 </head>
 <body>
-<header class="top">
+<aside class="sidebar" id="sidebar">
   <div class="brand">
-    <svg width="34" height="34" viewBox="0 0 32 32" aria-hidden="true">
-      <polygon points="16,4 26.39,10 26.39,22 16,28 5.61,22 5.61,10" fill="none" stroke="#F5B544" stroke-width="1.8" stroke-linejoin="round"/>
-      <g fill="#3DD6F5">
-        <circle cx="16" cy="4" r="1.9"/><circle cx="26.39" cy="10" r="1.9"/><circle cx="26.39" cy="22" r="1.9"/>
-        <circle cx="16" cy="28" r="1.9"/><circle cx="5.61" cy="22" r="1.9"/><circle cx="5.61" cy="10" r="1.9"/>
+    <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
+      <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F7A531"/><stop offset="1" stop-color="#E8590C"/></linearGradient></defs>
+      <rect width="32" height="32" rx="8" fill="url(#lg)"/>
+      <g stroke="#fff" stroke-opacity=".55" stroke-width="1.2">
+        <line x1="16" y1="16" x2="16" y2="7.5"/><line x1="16" y1="16" x2="23.4" y2="11.8"/><line x1="16" y1="16" x2="23.4" y2="20.2"/>
+        <line x1="16" y1="16" x2="16" y2="24.5"/><line x1="16" y1="16" x2="8.6" y2="20.2"/><line x1="16" y1="16" x2="8.6" y2="11.8"/>
       </g>
-      <circle cx="16" cy="16" r="3.4" fill="#F59E0B"/>
+      <g fill="#fff">
+        <circle cx="16" cy="16" r="3.2"/><circle cx="16" cy="7.5" r="2"/><circle cx="23.4" cy="11.8" r="2"/>
+        <circle cx="23.4" cy="20.2" r="2"/><circle cx="16" cy="24.5" r="2"/><circle cx="8.6" cy="20.2" r="2"/><circle cx="8.6" cy="11.8" r="2"/>
+      </g>
     </svg>
-    <div class="brand-text">
-      <div class="title-row"><h1 id="title">OpenSwarm</h1><span id="done" class="badge done" hidden>done</span></div>
-      <div class="sub" id="sub"><span>live board</span></div>
+    <span>OpenSwarm</span>
+  </div>
+  <div class="side-label" data-i="swarms"></div>
+  <nav class="swarm-list" id="list"></nav>
+  <div class="settings">
+    <div class="setting">
+      <span data-i="appearance"></span>
+      <div class="seg" id="theme-seg">
+        <button data-v="auto" data-t="auto"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg></button>
+        <button data-v="light" data-t="light"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3" fill="currentColor"/><g stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></g></svg></button>
+        <button data-v="dark" data-t="dark"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 10.2A5.8 5.8 0 0 1 5.8 2.5a5.8 5.8 0 1 0 7.7 7.7z" fill="currentColor"/></svg></button>
+      </div>
+    </div>
+    <div class="setting">
+      <span data-i="language"></span>
+      <div class="seg" id="lang-seg">
+        <button data-v="zh">中文</button>
+        <button data-v="en">EN</button>
+      </div>
     </div>
   </div>
-  <div class="controls">
-    <span class="live" id="live" title="Polling the local board server"><i></i><span>live</span></span>
-    <select id="picker" aria-label="Swarm"></select>
-  </div>
-</header>
+</aside>
+<div class="scrim" id="scrim"></div>
 
-<main class="layout">
-  <section class="feed-wrap">
-    <div class="feed" id="feed" aria-live="polite"></div>
-    <button id="newbtn" hidden>↓ New posts</button>
-  </section>
-  <aside class="side">
-    <section class="panel">
-      <h2>Members <span id="mcount"></span></h2>
-      <div class="members" id="members"></div>
+<div class="main">
+  <header class="bar">
+    <button class="menu-btn" id="menu" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+    <div class="head">
+      <div class="title-row"><h1 id="title">OpenSwarm</h1><span class="pill" id="pill" hidden></span></div>
+      <div class="sub" id="sub"></div>
+    </div>
+    <span class="conn" id="conn"><i></i><span></span></span>
+  </header>
+
+  <main class="content">
+    <section class="feed-wrap">
+      <div class="feed" id="feed" aria-live="polite"></div>
+      <button id="newbtn" hidden></button>
     </section>
-    <section class="panel" id="channels-panel" hidden>
-      <h2>Channels <span id="ccount"></span></h2>
-      <div id="channels"></div>
-    </section>
-  </aside>
-</main>
+    <aside class="side">
+      <section class="panel" id="team-panel">
+        <h2><span data-i="team" style="font-size:inherit;font-weight:inherit;color:inherit"></span><span id="mcount"></span></h2>
+        <div id="members"></div>
+      </section>
+      <section class="panel" id="channels-panel" hidden>
+        <h2><span data-i="channels" style="font-size:inherit;font-weight:inherit;color:inherit"></span><span id="ccount"></span></h2>
+        <div id="channels"></div>
+      </section>
+    </aside>
+  </main>
+</div>
 
 <script>
 (() => {
   "use strict";
-  const POLL_MS = 1500, LIST_MS = 10000, COLLAPSE_LINES = 12, COLLAPSE_CHARS = 1500;
+  const POLL_MS = 1500, LIST_MS = 8000, COLLAPSE_LINES = 14, COLLAPSE_CHARS = 1200;
   const $ = (id) => document.getElementById(id);
-  const feed = $("feed"), picker = $("picker"), newbtn = $("newbtn");
+  const feed = $("feed"), newbtn = $("newbtn"), root = document.documentElement;
 
+  // ---- language ------------------------------------------------------------
+  const TOOLS = { claude: "Claude Code", codex: "Codex", dsh: "DeepSeek Harness" };
+  const I18N = {
+    en: {
+      swarms: "Swarms", appearance: "Appearance", language: "Language", auto: "Match system", light: "Light", dark: "Dark",
+      team: "Team", channels: "Channels", live: "Live", offline: "Reconnecting…",
+      working: (n) => `${n} working`, waiting: "Waiting", ended: "Ended",
+      started: (d) => `Started ${d}`, messages: (n) => `${n} message${n === 1 ? "" : "s"}`, members: (n) => `${n} member${n === 1 ? "" : "s"}`,
+      coordinator: "Coordinator", coordNote: "The agent you talk to",
+      st_working: "Working", st_starting: "Starting", st_waiting: "Waiting", st_killed: "Stopped",
+      tool: "Tool", model: "Model", turns: "Turns", workspace: "Workspace", addedBy: "Added by", inChannels: "Channels", task: "Task",
+      lastError: "Last turn failed", byWho: "by", archived: "archived",
+      showMore: "Show more", showLess: "Show less", newPosts: (n) => `↓ ${n} new message${n === 1 ? "" : "s"}`,
+      done: "Done", error: "Error", blocked: "Blocked", today: "Today", yesterday: "Yesterday",
+      noSwarms: "No swarms yet", noSwarmsBody: "Ask your agent to do something “with a swarm”. The team and its conversation will appear here.",
+      watching: (p) => `Watching ${p}`, notFound: "Swarm not found", notFoundBody: "Pick another one from the list.",
+      noPosts: "No messages yet", noPostsBody: "The team will start talking here soon.", idle: "Idle",
+    },
+    zh: {
+      swarms: "所有 Swarm", appearance: "外观", language: "语言", auto: "跟随系统", light: "浅色", dark: "深色",
+      team: "团队", channels: "频道", live: "实时更新", offline: "正在重新连接…",
+      working: (n) => `${n} 位正在工作`, waiting: "等待中", ended: "已结束",
+      started: (d) => `开始于 ${d}`, messages: (n) => `${n} 条消息`, members: (n) => `${n} 位成员`,
+      coordinator: "协调者", coordNote: "与你对话的智能体",
+      st_working: "正在工作", st_starting: "正在启动", st_waiting: "等待中", st_killed: "已停止",
+      tool: "工具", model: "模型", turns: "已运行", workspace: "工作区", addedBy: "添加者", inChannels: "频道", task: "任务说明",
+      lastError: "上一轮出错", byWho: "创建者", archived: "已归档",
+      showMore: "展开全文", showLess: "收起", newPosts: (n) => `↓ ${n} 条新消息`,
+      done: "完成", error: "出错", blocked: "受阻", today: "今天", yesterday: "昨天",
+      noSwarms: "还没有 Swarm", noSwarmsBody: "让你的智能体“用 swarm 来做”一件事，团队和它们的对话就会出现在这里。",
+      watching: (p) => `正在查看 ${p}`, notFound: "找不到这个 Swarm", notFoundBody: "请从左侧列表中选择另一个。",
+      noPosts: "还没有消息", noPostsBody: "团队成员很快会在这里开始交流。", idle: "空闲",
+    },
+  };
+  const lang = () => (root.lang.startsWith("zh") ? "zh" : "en");
+  const t = (k, ...a) => { const v = I18N[lang()][k]; return typeof v === "function" ? v(...a) : v; };
+  const locale = () => (lang() === "zh" ? "zh-CN" : "en-US");
+
+  function setLang(l, save) {
+    root.lang = l === "zh" ? "zh-CN" : "en";
+    if (save) try { localStorage.setItem("openswarm.lang", l); } catch (_) {}
+    for (const el of document.querySelectorAll("[data-i]")) el.textContent = t(el.dataset.i);
+    for (const b of document.querySelectorAll("#theme-seg button")) { b.title = t(b.dataset.t); b.setAttribute("aria-label", t(b.dataset.t)); }
+    for (const b of document.querySelectorAll("#lang-seg button")) b.classList.toggle("on", b.dataset.v === l);
+    rerender();
+  }
+
+  // ---- theme ---------------------------------------------------------------
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+  let themePref = "auto";
+  try { themePref = localStorage.getItem("openswarm.theme") || "auto"; } catch (_) {}
+  function applyTheme() {
+    const dark = themePref === "dark" || (themePref === "auto" && media.matches);
+    root.dataset.theme = dark ? "dark" : "light";
+    for (const b of document.querySelectorAll("#theme-seg button")) b.classList.toggle("on", b.dataset.v === themePref);
+  }
+  media.addEventListener("change", () => { if (themePref === "auto") applyTheme(); });
+  $("theme-seg").addEventListener("click", (ev) => {
+    const b = ev.target.closest("button"); if (!b) return;
+    themePref = b.dataset.v;
+    try { localStorage.setItem("openswarm.theme", themePref); } catch (_) {}
+    applyTheme();
+  });
+  $("lang-seg").addEventListener("click", (ev) => {
+    const b = ev.target.closest("button"); if (b) setLang(b.dataset.v, true);
+  });
+
+  // ---- state ---------------------------------------------------------------
   const S = {
-    swarms: [], home: "", id: null, gen: 0, lastSeq: 0, timer: null,
-    memberKey: "", channelKey: "", unseen: 0, missing: false, loaded: false,
+    swarms: [], home: "", id: null, gen: 0, lastSeq: 0, timer: null, msgs: [], state: null,
+    memberKey: "", channelKey: "", unseen: 0, missing: false, loaded: false, lastDay: "", live: true, listed: false,
   };
 
-  // ---- helpers ------------------------------------------------------------
+  // ---- helpers -------------------------------------------------------------
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  function nameColor(name) {
+  function hue(name) {
     name = String(name || "").toLowerCase();
-    if (name === "coordinator") return "#F5B544";
-    if (name === "openswarm") return "#8A93B2";
-    if (name === "all") return "#E6E9F2";
+    if (name === "coordinator") return 28;
     let h = 2166136261;
     for (let i = 0; i < name.length; i++) { h ^= name.charCodeAt(i); h = Math.imul(h, 16777619); }
-    h >>>= 0;
-    let hue = h % 360;
-    if (hue > 30 && hue < 58) hue += 40;          // keep clear of the coordinator's gold
-    return `hsl(${hue} ${62 + (h >> 9) % 18}% ${66 + (h >> 17) % 10}%)`;
+    h = (h >>> 0) % 360;
+    if (h > 15 && h < 45) h += 40;              // keep orange for the coordinator
+    return h;
+  }
+  function initials(name) {
+    name = String(name || "?");
+    const num = name.match(/(\d+)$/);
+    const letter = name.replace(/[^A-Za-z一-鿿]/g, "").charAt(0).toUpperCase() || name.charAt(0);
+    return num ? letter + num[1] : letter;
+  }
+  function avatar(name) {
+    if (name === "openswarm") return `<span class="av sys">!</span>`;
+    return `<span class="av" style="--h:${hue(name)}">${esc(initials(name))}</span>`;
+  }
+  function mention(name) {
+    if (name.toLowerCase() === "all") return `<span class="at all">@${esc(name)}</span>`;
+    return `<span class="at" style="--h:${hue(name)}">@${esc(name)}</span>`;
+  }
+  function displayName(name) {
+    return name === "openswarm" ? "OpenSwarm" : name;
   }
 
   function parseTime(s) {
@@ -443,43 +503,75 @@ details.brief div {
     const d = new Date(String(s).replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
     return isNaN(d) ? null : d;
   }
-  const pad = (n) => String(n).padStart(2, "0");
-  function clock(d) {
-    const t = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-    const today = new Date();
-    if (d.toDateString() === today.toDateString()) return t;
-    return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " " + t.slice(0, 5);
+  const sameDay = (a, b) => a.toDateString() === b.toDateString();
+  function clock(d) { return d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", hour12: false }); }
+  function dayLabel(d) {
+    const now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
+    if (sameDay(d, now)) return t("today");
+    if (sameDay(d, y)) return t("yesterday");
+    return d.toLocaleDateString(locale(), { month: "long", day: "numeric", weekday: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
   }
-  function rel(d) {
-    const s = Math.round((Date.now() - d.getTime()) / 1000);
-    if (s < 10) return "just now";
-    if (s < 60) return `${s}s ago`;
-    if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-    if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-    return `${Math.floor(s / 86400)}d ago`;
+  function shortDate(d) {
+    if (!d) return "";
+    const now = new Date();
+    if (sameDay(d, now)) return `${t("today")} ${clock(d)}`;
+    return d.toLocaleDateString(locale(), { month: "short", day: "numeric" }) + " " + clock(d);
   }
 
-  // Escape text, then mark up @mentions, #N post references and status tags.
-  const TOKEN = /@([A-Za-z][A-Za-z0-9_-]*)|#(\d+)|\[(done|error|blocked)\]/g;
-  function renderText(text) {
-    text = String(text ?? "");
+  // Text: ``` blocks, `code`, headings, bullets, **bold**, links, @mentions, #N refs, [status] tags.
+  const TOKEN = /@([A-Za-z][A-Za-z0-9_-]*)|#(\d+)|\[(done|approved|error|blocked)\]|\*\*([^*\n]+?)\*\*|(https?:\/\/[^\s<>"'）)\]】]+)/gi;
+  function inline(s) {
     let out = "", last = 0, m;
     TOKEN.lastIndex = 0;
-    while ((m = TOKEN.exec(text))) {
-      const prev = m.index > 0 ? text[m.index - 1] : "";
-      let html = null;
+    while ((m = TOKEN.exec(s))) {
+      const prev = m.index > 0 ? s[m.index - 1] : "";
+      let html = null, len = m[0].length;
       if (m[1] !== undefined) {
-        if (!/[\w@#/.\-]/.test(prev)) html = `<span class="at" style="color:${nameColor(m[1])}">@${esc(m[1])}</span>`;
+        if (!/[\w@#/.\-]/.test(prev)) html = mention(m[1]);
       } else if (m[2] !== undefined) {
         if (!/[\w&#]/.test(prev)) html = `<a class="ref" href="#" data-seq="${m[2]}">#${m[2]}</a>`;
+      } else if (m[3] !== undefined) {
+        const k = m[3].toLowerCase();
+        html = `<span class="tag tag-${k === "error" ? "err" : k === "blocked" ? "warn" : "ok"}">[${esc(m[3])}]</span>`;
+      } else if (m[4] !== undefined) {
+        html = `<strong>${esc(m[4])}</strong>`;
       } else {
-        html = `<span class="${m[3] === "done" ? "tag-done" : "tag-warn"}">[${m[3]}]</span>`;
+        let url = m[5];
+        const trail = url.match(/[.,;:!?。，；：！？]+$/);
+        if (trail) url = url.slice(0, -trail[0].length);
+        len = url.length;
+        TOKEN.lastIndex = m.index + len;
+        html = `<a class="link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url)}</a>`;
       }
       if (html === null) continue;
-      out += esc(text.slice(last, m.index)) + html;
-      last = m.index + m[0].length;
+      out += esc(s.slice(last, m.index)) + html;
+      last = m.index + len;
     }
-    return out + esc(text.slice(last));
+    return out + esc(s.slice(last));
+  }
+  function lines(seg) {
+    return seg.split("\n").map((line) => {
+      const h = line.match(/^\s{0,3}#{1,4}\s+(.+)$/);
+      if (h) return `<strong class="h">${inline(h[1])}</strong>`;
+      const b = line.match(/^(\s*)[-*]\s+(.*)$/);
+      if (b) return `${b[1]}• ${inline(b[2])}`;
+      return inline(line);
+    }).join("\n");
+  }
+  function prose(seg) {
+    return seg.split(/`([^`\n]+)`/).map((part, i) => (i % 2 ? `<code>${esc(part)}</code>` : lines(part))).join("");
+  }
+  function renderText(text) {
+    text = String(text ?? "");
+    const FENCE = /```[^\n`]*\n?([\s\S]*?)(?:```|$)/g;
+    let out = "", last = 0, m;
+    while ((m = FENCE.exec(text))) {
+      out += prose(text.slice(last, m.index).replace(/\n$/, ""));
+      out += `<pre>${esc(m[1].replace(/\n$/, ""))}</pre>`;
+      last = m.index + m[0].length;
+      if (text[last] === "\n") last++;
+    }
+    return out + prose(text.slice(last));
   }
 
   async function getJSON(url) {
@@ -491,39 +583,46 @@ details.brief div {
   }
 
   function setLive(ok) {
-    const el = $("live");
+    S.live = ok;
+    const el = $("conn");
     el.classList.toggle("off", !ok);
-    el.querySelector("span").textContent = ok ? "live" : "offline";
+    el.querySelector("span").textContent = ok ? t("live") : t("offline");
   }
 
   const hashId = () => decodeURIComponent(location.hash.replace(/^#/, "")).trim();
 
   // ---- swarm list ----------------------------------------------------------
-  function shortDate(s) {
-    const d = parseTime(s);
-    return d ? d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+  function swarmStatus(s) {
+    const busy = (s.working || []).length, live = (s.live_workers || []).length;
+    if (busy) return `<i class="dot"></i>${esc(t("working", busy))}`;
+    if (live) return esc(t("waiting"));
+    return esc(s.workers ? t("ended") : t("idle"));
   }
 
-  function renderPicker() {
-    const ids = new Set(S.swarms.map((s) => s.id));
-    const opts = S.swarms.map((s) => {
-      const live = (s.live_workers || []).length;
-      const label = `${s.title} · ${shortDate(s.created)}${live ? ` · ${live} live` : ""}`;
-      return `<option value="${esc(s.id)}" title="${esc(s.id)}">${esc(label)}</option>`;
+  function renderList() {
+    const items = S.swarms.map((s) => {
+      const d = parseTime(s.created);
+      return `<button class="swarm-item${s.id === S.id ? " on" : ""}" data-id="${esc(s.id)}" title="${esc(s.title)}">
+        <div class="t">${esc(s.title)}</div>
+        <div class="s">${swarmStatus(s)}<span>·</span><span>${esc(shortDate(d))}</span></div>
+      </button>`;
     });
-    if (S.id && !ids.has(S.id)) opts.unshift(`<option value="${esc(S.id)}">${esc(S.id)}</option>`);
-    if (!opts.length) opts.push(`<option value="">No swarms yet</option>`);
-    const html = opts.join("");
-    if (picker.dataset.html !== html) { picker.innerHTML = html; picker.dataset.html = html; }
-    picker.value = S.id || "";
-    picker.disabled = !S.swarms.length && !S.id;
+    const html = items.join("") || `<div class="side-empty">${esc(t("noSwarms"))}</div>`;
+    if ($("list").dataset.html !== html) { $("list").innerHTML = html; $("list").dataset.html = html; }
   }
+  $("list").addEventListener("click", (ev) => {
+    const b = ev.target.closest(".swarm-item");
+    if (!b) return;
+    document.body.classList.remove("menu");
+    if (b.dataset.id !== S.id) selectSwarm(b.dataset.id);
+  });
 
   async function loadSwarms() {
     try {
       const data = await getJSON("/api/swarms");
       S.swarms = data.swarms || [];
       S.home = data.home || "";
+      S.listed = true;
       setLive(true);
     } catch (_) {
       setLive(false);
@@ -534,50 +633,53 @@ details.brief div {
       else if (S.swarms.length) selectSwarm(S.swarms[0].id);
       else showEmpty();
     }
-    renderPicker();
+    renderList();
   }
 
   // ---- views ---------------------------------------------------------------
-  const HEX_BIG = `<svg width="56" height="56" viewBox="0 0 32 32" aria-hidden="true"><polygon points="16,4 26.39,10 26.39,22 16,28 5.61,22 5.61,10" fill="none" stroke="#F5B544" stroke-width="1.4" stroke-linejoin="round"/><g fill="#3DD6F5" opacity=".8"><circle cx="16" cy="4" r="1.5"/><circle cx="26.39" cy="10" r="1.5"/><circle cx="26.39" cy="22" r="1.5"/><circle cx="16" cy="28" r="1.5"/><circle cx="5.61" cy="22" r="1.5"/><circle cx="5.61" cy="10" r="1.5"/></g><circle cx="16" cy="16" r="2.8" fill="#F59E0B"/></svg>`;
+  const MARK = `<svg width="56" height="56" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="url(#lg)"/><g fill="#fff"><circle cx="16" cy="16" r="3.2"/><circle cx="16" cy="7.5" r="2"/><circle cx="23.4" cy="11.8" r="2"/><circle cx="23.4" cy="20.2" r="2"/><circle cx="16" cy="24.5" r="2"/><circle cx="8.6" cy="20.2" r="2"/><circle cx="8.6" cy="11.8" r="2"/></g></svg>`;
 
-  function showEmpty() {
+  function clearHeader() {
     $("title").textContent = "OpenSwarm";
-    $("sub").innerHTML = "<span>live board</span>";
-    $("done").hidden = true;
-    $("members").innerHTML = `<div class="m-info" style="padding:0">No members yet.</div>`;
-    $("mcount").textContent = "";
-    $("channels-panel").hidden = true;
-    feed.innerHTML = `<div class="notice">${HEX_BIG}<h3>No swarms yet</h3>
-      <p>Swarms appear here once a coordinator runs <code>swarm add</code> to start its first worker.</p>
-      <p>This page checks for new swarms every few seconds${S.home ? ` in <code>${esc(S.home)}</code>` : ""}.</p></div>`;
-  }
-
-  function showMissing(id, message) {
-    if (S.missing) return;
-    S.missing = true;
-    feed.innerHTML = `<div class="notice">${HEX_BIG}<h3>Swarm not found</h3>
-      <p><code>${esc(id)}</code></p><p>${esc(message || "")}</p>
-      <p>Pick another swarm from the menu above.</p></div>`;
-    $("title").textContent = "OpenSwarm";
-    $("sub").innerHTML = `<span class="mono">${esc(id)}</span>`;
+    document.title = "OpenSwarm";
+    $("pill").hidden = true;
+    $("sub").textContent = "";
     $("members").innerHTML = "";
     $("mcount").textContent = "";
-    $("done").hidden = true;
+    $("team-panel").hidden = true;
     $("channels-panel").hidden = true;
+  }
+
+  function showEmpty() {
+    S.state = null;
+    clearHeader();
+    feed.innerHTML = `<div class="notice">${MARK}<h3>${esc(t("noSwarms"))}</h3>
+      <p>${esc(t("noSwarmsBody"))}</p>${S.home ? `<p style="color:var(--faint);font-size:12.5px">${esc(t("watching", S.home))}</p>` : ""}</div>`;
+  }
+
+  function showMissing(id) {
+    if (S.missing) return;
+    S.missing = true;
+    S.state = null;
+    clearHeader();
+    feed.innerHTML = `<div class="notice">${MARK}<h3>${esc(t("notFound"))}</h3>
+      <p><code>${esc(id)}</code></p><p>${esc(t("notFoundBody"))}</p></div>`;
   }
 
   function selectSwarm(id) {
     S.gen++;
     S.id = id;
     S.lastSeq = 0;
-    S.memberKey = S.channelKey = "";
+    S.msgs = [];
+    S.state = null;
+    S.memberKey = S.channelKey = S.lastDay = "";
     S.unseen = 0;
     S.missing = false;
     S.loaded = false;
     newbtn.hidden = true;
     feed.innerHTML = "";
     if (hashId() !== id) history.replaceState(null, "", "#" + encodeURIComponent(id));
-    renderPicker();
+    renderList();
     clearTimeout(S.timer);
     poll();
   }
@@ -595,89 +697,137 @@ details.brief div {
       if (state.id && state.id !== S.id) {         // a prefix resolved to the full id
         S.id = state.id;
         history.replaceState(null, "", "#" + encodeURIComponent(S.id));
-        renderPicker();
+        renderList();
       }
+      S.state = state;
       renderHeader(state);
       renderMembers(state);
       renderChannels(state);
       appendPosts(data.messages || []);
     } catch (e) {
       if (gen !== S.gen) return;
-      if (e.status === 404) { setLive(true); showMissing(id, e.message); }
+      if (e.status === 404) { setLive(true); showMissing(id); }
       else setLive(false);
     } finally {
       if (gen === S.gen) { clearTimeout(S.timer); S.timer = setTimeout(poll, POLL_MS); }
     }
   }
 
+  function workers(st) {
+    return Object.values(st.members || {}).filter((m) => m.role === "worker");
+  }
+
   function renderHeader(st) {
     const title = st.title || st.id || "Swarm";
     $("title").textContent = title;
     document.title = `${title} · OpenSwarm`;
-    $("done").hidden = !st.done;
-    const head = st.head || 0;
-    const bits = [
-      `<span class="mono" title="swarm id">${esc(st.id || "")}</span>`,
-      `<span>${head} post${head === 1 ? "" : "s"}</span>`,
-    ];
-    if (st.cwd) bits.push(`<span class="cwd mono" title="${esc(st.cwd)}">${esc(st.cwd)}</span>`);
-    const html = bits.join("");
-    if ($("sub").innerHTML !== html) $("sub").innerHTML = html;
+    const ws = workers(st);
+    const busy = ws.filter((m) => m.state === "working" || m.state === "starting").length;
+    const live = ws.filter((m) => m.state !== "killed").length;
+    const pill = $("pill");
+    pill.hidden = !ws.length;
+    pill.className = "pill" + (busy ? " working" : "");
+    pill.innerHTML = busy ? `<i class="dot d-working"></i>${esc(t("working", busy))}` : esc(live ? t("waiting") : t("ended"));
+    const bits = [];
+    const d = parseTime(st.created);
+    if (d) bits.push(t("started", shortDate(d)));
+    bits.push(t("messages", st.head || 0));
+    bits.push(t("members", Object.keys(st.members || {}).length));
+    $("sub").textContent = bits.join(" · ");
+    $("team-panel").hidden = false;
   }
 
   // ---- feed ----------------------------------------------------------------
-  const atBottom = () => feed.scrollHeight - feed.scrollTop - feed.clientHeight < 48;
+  const atBottom = () => feed.scrollHeight - feed.scrollTop - feed.clientHeight < 60;
+
+  // A status tag counts when it leads the post ("@coordinator [done] ..."), not when
+  // a brief merely tells someone to post one later.
+  function statusOf(text) {
+    text = text.split("\n")[0].slice(0, 100);
+    if (/\[error\]/i.test(text)) return ["err", t("error")];
+    if (/\[blocked\]/i.test(text)) return ["warn", t("blocked")];
+    if (/\[(done|approved)\]/i.test(text)) return ["ok", t("done")];
+    return null;
+  }
+
+  function collapsible(el, text) {
+    if (text.split("\n").length <= COLLAPSE_LINES && text.length <= COLLAPSE_CHARS) return;
+    const body = el.querySelector(".body");
+    body.classList.add("collapsed");
+    const btn = document.createElement("button");
+    btn.className = "more";
+    btn.textContent = t("showMore");
+    btn.addEventListener("click", () => {
+      const c = body.classList.toggle("collapsed");
+      btn.textContent = c ? t("showMore") : t("showLess");
+    });
+    body.after(btn);
+  }
 
   function postEl(m) {
     const text = String(m.text ?? "");
-    const el = document.createElement("article");
-    el.className = "post";
-    el.id = "post-" + m.seq;
-    if (m.agent === "openswarm") el.classList.add("sys");
-    if (/\[(error|blocked)\]/i.test(text)) el.classList.add("warn");
-    else if (/\[done\]/i.test(text)) el.classList.add("ok");
-
+    const status = statusOf(text);
     const d = parseTime(m.time);
-    const to = (m.mentions || []).map((n) => `<span class="at" style="color:${nameColor(n)}">@${esc(n)}</span>`).join("");
-    const chan = m.channel && m.channel !== "main" ? `<span class="chan" title="channel">${esc(m.channel)}</span>` : "";
-    el.innerHTML =
-      `<header class="meta">` +
-        `<a class="seq ref-self" href="#" data-seq="${m.seq}" title="post #${m.seq}">#${m.seq}</a>` +
-        `<span class="who" style="color:${nameColor(m.agent)}">${esc(m.agent)}</span>` +
-        (to ? `<span class="to">→${to}</span>` : "") + chan +
-        (d ? `<span class="when" title="${esc(d.toLocaleString())}">${clock(d)}<span class="rel" data-t="${d.getTime()}">${rel(d)}</span></span>` : "") +
-      `</header>` +
-      `<div class="body">${renderText(text)}</div>`;
-
-    if (text.split("\n").length > COLLAPSE_LINES || text.length > COLLAPSE_CHARS) {
-      const body = el.querySelector(".body");
-      body.classList.add("collapsed");
-      const btn = document.createElement("button");
-      btn.className = "more";
-      btn.textContent = "Show more";
-      btn.addEventListener("click", () => {
-        const c = body.classList.toggle("collapsed");
-        btn.textContent = c ? "Show more" : "Show less";
-      });
-      el.appendChild(btn);
+    if (m.agent === "openswarm" && !status) {
+      const el = document.createElement("div");
+      el.className = "note";
+      el.id = "post-" + m.seq;
+      el.innerHTML = renderText(text);
+      return el;
     }
+    const el = document.createElement("article");
+    el.className = "post" + (status && status[0] === "err" ? " err" : "");
+    el.id = "post-" + m.seq;
+    const to = (m.mentions || []).filter((n) => n !== m.agent).map(mention).join("");
+    const chan = m.channel && m.channel !== "main" ? `<span class="chan">#${esc(m.channel)}</span>` : "";
+    el.innerHTML =
+      avatar(m.agent) +
+      `<div class="post-main">` +
+        `<header class="meta">` +
+          `<span class="who">${esc(displayName(m.agent))}</span>` +
+          (to ? `<span class="to">→${to}</span>` : "") + chan +
+          (status ? `<span class="status ${status[0]}">${esc(status[1])}</span>` : "") +
+          `<span class="when"${d ? ` title="${esc(d.toLocaleString(locale()))}"` : ""}>${d ? clock(d) : ""}<a href="#" data-seq="${m.seq}">#${m.seq}</a></span>` +
+        `</header>` +
+        `<div class="body">${renderText(text)}</div>` +
+      `</div>`;
+    collapsible(el, text);
     return el;
+  }
+
+  function withDays(msgs, frag) {
+    for (const m of msgs) {
+      const d = parseTime(m.time);
+      if (d) {
+        const key = d.toDateString();
+        if (key !== S.lastDay) {
+          S.lastDay = key;
+          const div = document.createElement("div");
+          div.className = "day";
+          div.textContent = dayLabel(d);
+          frag.appendChild(div);
+        }
+      }
+      frag.appendChild(postEl(m));
+    }
+  }
+
+  function noPosts() {
+    feed.innerHTML = `<div class="notice" id="noposts"><h3>${esc(t("noPosts"))}</h3><p>${esc(t("noPostsBody"))}</p></div>`;
   }
 
   function appendPosts(msgs) {
     const fresh = msgs.filter((m) => m.seq > S.lastSeq);
     const first = !S.loaded;
     S.loaded = true;
-    if (first && !fresh.length) {
-      feed.innerHTML = `<div class="notice" id="noposts"><h3>No posts yet</h3><p>The coordinator has not posted to this board yet.</p></div>`;
-      return;
-    }
+    if (first && !fresh.length) { noPosts(); return; }
     if (!fresh.length) return;
     const placeholder = $("noposts");
     if (placeholder) placeholder.remove();
     const stick = first || atBottom();
     const frag = document.createDocumentFragment();
-    for (const m of fresh) { frag.appendChild(postEl(m)); S.lastSeq = m.seq; }
+    withDays(fresh, frag);
+    for (const m of fresh) { S.msgs.push(m); S.lastSeq = m.seq; }
     feed.appendChild(frag);
     if (stick) {
       feed.scrollTop = feed.scrollHeight;
@@ -685,9 +835,31 @@ details.brief div {
       newbtn.hidden = true;
     } else {
       S.unseen += fresh.length;
-      newbtn.textContent = `↓ ${S.unseen} new post${S.unseen === 1 ? "" : "s"}`;
+      newbtn.textContent = t("newPosts", S.unseen);
       newbtn.hidden = false;
     }
+  }
+
+  // Re-render everything already loaded (after a language switch).
+  function rerender() {
+    setLive(S.live);
+    renderList();
+    if (!S.id) { if (S.listed) showEmpty(); return; }
+    if (S.missing) { S.missing = false; showMissing(S.id); return; }
+    if (!S.state) return;
+    renderHeader(S.state);
+    S.memberKey = S.channelKey = "";
+    renderMembers(S.state);
+    renderChannels(S.state);
+    const top = feed.scrollTop, bottom = atBottom();
+    feed.innerHTML = "";
+    S.lastDay = "";
+    if (!S.msgs.length) { noPosts(); return; }
+    const frag = document.createDocumentFragment();
+    withDays(S.msgs, frag);
+    feed.appendChild(frag);
+    feed.scrollTop = bottom ? feed.scrollHeight : top;
+    if (!newbtn.hidden) newbtn.textContent = t("newPosts", S.unseen);
   }
 
   function jump(seq) {
@@ -698,7 +870,7 @@ details.brief div {
     void el.offsetWidth;
     el.classList.add("flash");
     clearTimeout(el._flash);
-    el._flash = setTimeout(() => el.classList.remove("flash"), 1800);
+    el._flash = setTimeout(() => el.classList.remove("flash"), 1600);
   }
 
   feed.addEventListener("click", (ev) => {
@@ -716,53 +888,46 @@ details.brief div {
     S.unseen = 0;
   });
 
-  setInterval(() => {
-    for (const el of feed.querySelectorAll(".rel[data-t]")) el.textContent = rel(new Date(+el.dataset.t));
-  }, 15000);
-
   // ---- members -------------------------------------------------------------
-  const STATE_ORDER = { coordinator: 0, live: 1, killed: 2 };
+  const CHEV = `<svg class="chev" width="8" height="12" viewBox="0 0 8 12" aria-hidden="true"><path d="M1.5 1.5L6 6l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
   function renderMembers(st) {
     const members = st.members || {};
-    const head = st.head || 0;
-    const key = JSON.stringify([head, members]);
+    const key = JSON.stringify(members);
     if (key === S.memberKey) return;
     S.memberKey = key;
 
     const list = Object.entries(members).map(([name, m], i) => ({ name, m, i }));
-    const bucket = (x) => x.m.role === "coordinator" ? "coordinator" : x.m.state === "killed" ? "killed" : "live";
-    list.sort((a, b) => STATE_ORDER[bucket(a)] - STATE_ORDER[bucket(b)] || a.i - b.i);
+    const rank = (x) => (x.m.role === "coordinator" ? 0 : x.m.state === "killed" ? 2 : 1);
+    list.sort((a, b) => rank(a) - rank(b) || a.i - b.i);
 
     const open = new Set([...document.querySelectorAll("#members details[open]")].map((d) => d.dataset.name));
-    const live = list.filter((x) => x.m.role === "worker" && x.m.state !== "killed").length;
-    const killed = list.filter((x) => x.m.state === "killed").length;
-    $("mcount").textContent = `${live} live${killed ? ` · ${killed} killed` : ""}`;
+    const ws = list.filter((x) => x.m.role === "worker");
+    const busy = ws.filter((x) => x.m.state === "working" || x.m.state === "starting").length;
+    $("mcount").textContent = busy ? t("working", busy) : t("members", list.length);
 
     $("members").innerHTML = list.map(({ name, m }) => {
-      const stName = ["working", "starting", "waiting", "killed"].includes(m.state) ? m.state : "waiting";
-      const unread = Math.max(0, head - (m.last_read_seq || 0));
-      const info = [];
-      const tech = [m.backend, m.model].filter(Boolean).map(esc).join(" · ");
-      const turns = m.role === "worker" ? `${m.turns || 0} turn${m.turns === 1 ? "" : "s"}` : "";
-      if (tech || turns) info.push(`<div>${[tech, turns].filter(Boolean).join(" · ")}</div>`);
-      if (m.parent) info.push(`<div>added by <span class="at" style="color:${nameColor(m.parent)}">@${esc(m.parent)}</span></div>`);
-      if (m.workspace) info.push(`<div class="mono" title="${esc(m.workspace)}">${esc(m.workspace)}</div>`);
-      if (Array.isArray(m.channels) && m.channels.length)
-        info.push(`<div class="chips">${m.channels.map((c) => `<span class="chan">${esc(c)}</span>`).join("")}</div>`);
-      if (m.error) info.push(`<div class="m-err">${esc(m.error)}</div>`);
-      if (m.brief)
-        info.push(`<details class="brief" data-name="${esc(name)}"${open.has(name) ? " open" : ""}><summary>Brief</summary><div>${renderText(m.brief)}${m.brief_truncated ? "…" : ""}</div></details>`);
-      return `<div class="member${stName === "killed" ? " killed" : ""}">
-        <div class="m-row">
-          <span class="dot st-${stName}" title="${esc(stName)}"></span>
-          <span class="m-name" style="color:${nameColor(name)}">${esc(name)}</span>
-          ${m.role === "coordinator" ? `<span class="m-role">coord</span>` : ""}
-          <span class="m-state">${esc(stName)}</span>
-          ${unread ? `<span class="unread" title="unread posts">${unread}</span>` : ""}
-        </div>
-        ${info.length ? `<div class="m-info">${info.join("")}</div>` : ""}
-      </div>`;
+      const coord = m.role === "coordinator";
+      const st8 = ["working", "starting", "waiting", "killed"].includes(m.state) ? m.state : "waiting";
+      const rows = [];
+      const tool = TOOLS[m.backend] || m.backend;
+      if (tool) rows.push([t("tool"), esc(tool)]);
+      if (m.model) rows.push([t("model"), esc(m.model)]);
+      if (!coord && m.turns) rows.push([t("turns"), esc(lang() === "zh" ? `${m.turns} 轮` : `${m.turns} turn${m.turns === 1 ? "" : "s"}`)]);
+      if (m.parent && m.parent !== "coordinator") rows.push([t("addedBy"), mention(m.parent)]);
+      if (Array.isArray(m.channels) && m.channels.filter((c) => c !== "main").length)
+        rows.push([t("inChannels"), m.channels.filter((c) => c !== "main").map((c) => `<span class="chan">#${esc(c)}</span>`).join(" ")]);
+      if (m.workspace && !["inherit", "share", "shared"].includes(m.workspace)) rows.push([t("workspace"), `<span class="mono">${esc(m.workspace)}</span>`]);
+      const detail = (rows.length ? `<dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>` : "") +
+        (m.brief ? `<div class="m-brief-label">${esc(t("task"))}</div><div class="m-brief">${renderText(m.brief)}${m.brief_truncated ? "…" : ""}</div>` : "");
+      const sub = coord
+        ? `<span class="m-state">${esc(t("coordNote"))}</span>`
+        : `<span class="m-state"><i class="dot d-${st8}"></i>${esc(t("st_" + st8))}${tool ? ` · ${esc(tool)}` : ""}</span>`;
+      return `<details class="member${st8 === "killed" && !coord ? " killed" : ""}" data-name="${esc(name)}"${open.has(name) ? " open" : ""}>
+        <summary>${avatar(name)}<div style="min-width:0"><div class="m-name">${esc(name)}${coord ? `<small>${esc(t("coordinator"))}</small>` : ""}</div>${sub}</div>${detail ? CHEV : ""}</summary>
+        ${m.error ? `<div class="m-err"><b>${esc(t("lastError"))}</b>\n${esc(m.error)}</div>` : ""}
+        ${detail ? `<div class="m-more">${detail}</div>` : ""}
+      </details>`;
     }).join("");
   }
 
@@ -782,23 +947,27 @@ details.brief div {
     $("channels").innerHTML = names.map((n) => {
       const c = chans[n] || {};
       return `<div class="channel-row${c.archived ? " archived" : ""}">
-        <span class="chan">${esc(n)}</span>
-        ${c.creator ? ` <span class="m-state">by <span style="color:${nameColor(c.creator)}">@${esc(c.creator)}</span></span>` : ""}
-        ${c.archived ? ` <span class="m-state">· archived</span>` : ""}
+        <span class="chan">#${esc(n)}</span>
+        ${c.creator ? ` <span class="to">${esc(t("byWho"))} ${mention(c.creator)}</span>` : ""}
+        ${c.archived ? ` <span class="to">· ${esc(t("archived"))}</span>` : ""}
         ${c.topic ? `<div class="topic">${esc(c.topic)}</div>` : ""}
       </div>`;
     }).join("");
   }
 
   // ---- wiring --------------------------------------------------------------
-  picker.addEventListener("change", () => { if (picker.value && picker.value !== S.id) selectSwarm(picker.value); });
+  $("menu").addEventListener("click", () => document.body.classList.add("menu"));
+  $("scrim").addEventListener("click", () => document.body.classList.remove("menu"));
   window.addEventListener("hashchange", () => {
     const id = hashId();
     if (id && id !== S.id) selectSwarm(id);
   });
 
+  applyTheme();
+  setLang(lang(), false);
   loadSwarms();
   setInterval(loadSwarms, LIST_MS);
+  setInterval(() => { if (S.swarms.length) renderList(); }, 60000);   // keep "Today" labels fresh
 })();
 </script>
 </body>

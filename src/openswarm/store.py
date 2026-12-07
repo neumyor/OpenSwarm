@@ -205,9 +205,12 @@ class Swarm:
                 state = json.loads((path / "state.json").read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            live = [n for n, m in state["members"].items() if m["role"] == "worker" and m["state"] in LIVE_STATES]
+            workers = {n: m for n, m in state["members"].items() if m["role"] == "worker"}
+            live = [n for n, m in workers.items() if m["state"] in LIVE_STATES]
+            busy = [n for n, m in workers.items() if m["state"] in ("starting", "working")]
             out.append({"id": state["id"], "title": state["title"], "cwd": state.get("cwd"),
-                        "created": state["created"], "head": state["head"], "live_workers": live})
+                        "created": state["created"], "head": state["head"], "live_workers": live,
+                        "working": busy, "workers": len(workers)})
         return out
 
     @property
