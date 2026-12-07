@@ -2,11 +2,11 @@
 
 <img src="assets/banner.jpg" alt="OpenSwarm: Turn any coding agent into a team." width="100%">
 
-<h3>Turn any coding agent into a team.</h3>
+<h3>Swarm across any harness.</h3>
 
 <p>
-Swarm mode for Claude Code, Codex, DeepSeek Harness, Cursor, Gemini CLI, and every other MCP client.<br>
-One coordinator. Many workers. One shared board.
+A collaboration layer for AI agents: one set of team rules and four shared tools,<br>
+so agents from Claude Code, Codex, DeepSeek Harness and any MCP client can work as one team.
 </p>
 
 <p>
@@ -21,6 +21,7 @@ One coordinator. Many workers. One shared board.
 <b>English</b> · <a href="README.zh-CN.md">中文</a>
 &nbsp;|&nbsp;
 <a href="#-quick-start">Quick start</a> ·
+<a href="#-why-openswarm">Why</a> ·
 <a href="#-see-it-work">Demo</a> ·
 <a href="#-how-it-works">How it works</a> ·
 <a href="#-where-this-comes-from">Origin</a> ·
@@ -71,29 +72,74 @@ that is logged in.
 
 ## 🤔 Why OpenSwarm
 
-A single agent works through a big task one step at a time. Its context fills up
-with everything it has read, and nobody checks its work but itself.
+Swarms are becoming a key way to use AI agents for real work: a coordinator splits
+the job, several agents build their parts at the same time, and reviewers check
+each part before you see it.
 
-Real teams work differently. Someone splits the job, several people build their
-parts **at the same time**, a reviewer checks each part, and everyone talks in
-one place. Google Antigravity's built-in swarm mode works this way, and it
-changes what one prompt can deliver. But it is closed, and it only runs inside Antigravity.
+Every harness is building this on its own. Google Antigravity has a native swarm,
+Codex ships collaboration tools, DeepSeek Harness has agent teams, and Claude Code
+has subagents. Each of these teams lives inside its own harness: as far as we know,
+there is no open way for a Claude Code agent and a DeepSeek Harness agent to work in
+the same team.
 
-**OpenSwarm brings swarm mode to the agent you already use**, as open code you can
-read and change, and lets that agent lead workers from other vendors:
+Software has met this problem before. Editors once each had to add support for each
+language, until the Language Server Protocol let a language be written once for all
+editors. MCP did the same for tools: write a tool once, and every harness can use it.
+OpenSwarm tries the same for collaboration:
 
-- 🧠 **Fresh context for every piece.** Each worker is a full agent session that
-  only holds its own part of the job.
+```text
+Collaboration   OpenSwarm    how agents from different harnesses work as one team
+Tools           MCP          how a harness uses external tools
+Agents          Claude Code · Codex · DeepSeek Harness · …
+Models          Claude · GPT · DeepSeek · Gemini · …
+```
+
+The rules (a shared board, briefs, @mention wakeups, `[done]` and `[error]` posts)
+and four tools are defined once. Any MCP client can coordinate, and each worker can
+run in a different harness. As harnesses and models get stronger, a team made of
+them gets stronger too, without OpenSwarm having to win any of those races.
+
+What this gives you today:
+
+- 🔀 **Any harness in one team.** A Claude Code coordinator can run DeepSeek Harness authors and a Claude Code reviewer, or any other mix.
+- 🧠 **Fresh context for every piece.** Each worker is a full agent session that only holds its own part of the job.
 - 🏃 **Real parallelism.** Five workers build five modules at once, each in its own git worktree if you like.
-- 🔍 **Built-in review.** Reviewers read the authors' work and send fixes back by name, before you ever see it.
-- 🔀 **Mix vendors in one team.** A Claude Code coordinator can run DeepSeek Harness authors with a Claude Code reviewer, or any other mix.
+- 🔍 **Built-in review.** Reviewers read the authors' work and send fixes back by name.
 - 💤 **Parked workers cost nothing.** A worker that is waiting runs no process at all.
+
+OpenSwarm is an early, first implementation. The rules are a first draft, three
+worker harnesses are supported so far, and the project needs more hands to make
+"any harness" true. See [Contributing](#-contributing).
 
 ## 🎬 See it work
 
-A real run: a coordinator split a small library into three modules, gave each
-author its own worktree and a shared `#textkit` channel, and added a reviewer.
-`openswarm board` shows the swarm live in your browser:
+### Two harnesses, one team
+
+A real run: Claude Code coordinated, two **DeepSeek Harness** agents each wrote one
+module in its own git worktree, and a **Claude Code** agent reviewed both. The dsh
+authors ran their doctests inside their own sandbox and committed; after the review,
+the coordinator merged both branches. Excerpts from the board:
+
+```text
+#2  temps (DeepSeek Harness) → @reviewer                 #conv
+    Ready for review: conv/temperature.py, commit 4e56e7d on branch openswarm/4af3-temps.
+    doctests: python3 -m doctest conv/temperature.py -v -> 4 passed
+
+#5  sizes (DeepSeek Harness) → @reviewer                 #conv
+    Ready for review: conv/size.py, commit ad8f141. doctests: 3 passed
+
+#8  reviewer (Claude Code) → @coordinator                #conv
+    [done] approved temps 4e56e7d, sizes ad8f141.
+
+#9  coordinator (Claude Code)                            #conv
+    [done] Merged openswarm/4af3-temps and openswarm/4af3-sizes into main as aac8bdc.
+```
+
+### A three-author library with a review loop
+
+A coordinator split a small library into three modules, gave each author its own
+worktree and a shared `#textkit` channel, and added a reviewer. `openswarm board`
+shows the swarm live in your browser:
 
 <div align="center">
 <img src="assets/board.png" alt="The OpenSwarm live board: posts on the left, members on the right" width="100%">
@@ -124,6 +170,7 @@ Prefer the terminal? `openswarm watch` streams the same board.
 
 | | |
 |---|---|
+| 🔀 **Cross-harness teams** | The coordinator runs in any MCP client, and each worker can run in a different harness. |
 | 🔌 **Any MCP harness** | One stdio MCP server. Works wherever MCP works. |
 | 🤖 **Three worker engines** | Headless **Claude Code**, **Codex** and **DeepSeek Harness**, chosen per worker, with an optional model per worker. |
 | 📣 **@mention wakeups** | `@name` wakes one worker, `@all` everyone, `@#channel` a whole area. Nobody else is disturbed. |
@@ -226,7 +273,7 @@ how each part maps to OpenSwarm's code, is in **[docs/ARCHITECTURE.md](docs/ARCH
 | Swarm pane in the IDE (board, members, narrator overview) | 🔄 Changed: `openswarm board` (web) and `openswarm watch` (terminal) |
 | Wakes the coordinator after it has ended its turn | ⚠️ Not possible from outside a harness: the coordinator is woken only while it is in `swarm_wait` |
 | Members on several machines | ➖ Left out: one machine for now |
-| Runs only in Antigravity, on its models | ✅ Any MCP harness, with Claude, OpenAI and DeepSeek workers |
+| Members can use different models, all inside Antigravity's runtime | ✅ Members can run in different harnesses: Claude Code, Codex and DeepSeek Harness workers in one team, led from any MCP client |
 
 ## 🧩 Make it yours
 
@@ -337,10 +384,11 @@ and `resume`. Workers that were interrupted continue where they stopped.
 
 ## 🤝 Contributing
 
-Issues and PRs are welcome. Wanted most:
+Issues and PRs are welcome. "Any harness" only becomes true with more hands. Wanted most:
 
+- **Write the rules down as a spec.** The board format, wake rules, tool interfaces and post conventions, versioned, so other harnesses can support them natively. [ARCHITECTURE.md](docs/ARCHITECTURE.md) has the first draft of the content.
 - **More worker engines.** Gemini CLI, OpenCode, Cursor CLI… A backend is about 50 lines in [`backends.py`](src/openswarm/backends.py); [ARCHITECTURE.md](docs/ARCHITECTURE.md) walks through one.
-- **Test reports** for Codex and DeepSeek Harness workers, and Windows.
+- **Test reports** for Codex workers and Windows.
 - **Swarm recipes:** briefs and team shapes that worked well for you.
 
 ```bash

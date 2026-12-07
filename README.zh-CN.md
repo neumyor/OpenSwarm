@@ -2,11 +2,11 @@
 
 <img src="assets/banner.jpg" alt="OpenSwarm：让任何编程智能体都变成一个团队" width="100%">
 
-<h3>让任何编程智能体都变成一个团队。</h3>
+<h3>Swarm across any harness：跨 harness 的智能体集群。</h3>
 
 <p>
-为 Claude Code、Codex、DeepSeek Harness、Cursor、Gemini CLI 以及所有 MCP 客户端带来 swarm 模式。<br>
-一个协调者，多个工作者，一块共享消息板。
+一个面向 AI 智能体的协作层：一套团队规则加四个统一工具，<br>
+让 Claude Code、Codex、DeepSeek Harness 以及任何 MCP 客户端里的智能体组成同一个团队。
 </p>
 
 <p>
@@ -21,6 +21,7 @@
 <a href="README.md">English</a> · <b>中文</b>
 &nbsp;|&nbsp;
 <a href="#-快速开始">快速开始</a> ·
+<a href="#-为什么需要-openswarm">为什么</a> ·
 <a href="#-实际效果">实际效果</a> ·
 <a href="#-工作原理">工作原理</a> ·
 <a href="#-项目由来">项目由来</a> ·
@@ -66,21 +67,55 @@ DeepSeek Harness、Gemini CLI、Cursor、Claude Desktop、Windsurf、OpenCode �
 
 ## 🤔 为什么需要 OpenSwarm
 
-单个智能体处理大任务时只能一步一步来。它读过的所有内容都堆在同一个上下文里，它的工作也只有它自己检查。
+Swarm（智能体集群）正在成为用 AI 智能体完成实际工作的关键方式：协调者拆分任务，几个智能体同时完成各自的部分，检查者在交给你之前逐一审查。
 
-真实的团队不是这样工作的。有人负责拆分任务，几个人**同时**完成各自的部分，检查者逐一审查，所有人在同一个地方沟通。Google Antigravity 内置的 swarm 模式就是这样工作的，它让一句提示词能完成的事情大幅增加。但它是闭源的，而且只能在 Antigravity 里运行。
+各家都在自己的产品里做这件事。Google Antigravity 内置了 swarm，Codex 带有协作工具，DeepSeek Harness 有 agent team，Claude Code 有 subagent。这些团队都只能待在各自的 harness 里：据我们所知，还没有一种开放的方式，能让 Claude Code 的智能体和 DeepSeek Harness 的智能体在同一个团队里工作。
 
-**OpenSwarm 把 swarm 模式带到你已经在用的智能体里**，代码完全开放，可以阅读和修改，还能让你的智能体指挥来自其他厂商的工作者：
+软件史上出现过同样的问题。过去每个编辑器都要自己支持每种语言，直到语言服务器协议（LSP）让一种语言只需实现一次，所有编辑器都能用。MCP 对工具做了同样的事：工具写一次，所有 harness 都能用。OpenSwarm 想对协作做同样的事：
 
+```text
+协作层     OpenSwarm    不同 harness 的智能体怎样组成一个团队
+工具层     MCP          harness 怎样使用外部工具
+智能体     Claude Code · Codex · DeepSeek Harness · …
+模型       Claude · GPT · DeepSeek · Gemini · …
+```
+
+协作规则（共享消息板、任务说明、@ 唤醒、`[done]` 和 `[error]` 约定）和四个工具只定义一次。任何 MCP 客户端都可以当协调者，每个工作者可以运行在不同的 harness 里。各家的 harness 和模型越强，由它们组成的团队就越强，OpenSwarm 不需要在任何一场竞赛中胜出。
+
+目前它能带来：
+
+- 🔀 **任何 harness 组成一个团队。** Claude Code 协调者可以指挥 DeepSeek Harness 作者，再配一个 Claude Code 检查者，也可以任意组合。
 - 🧠 **每个部分都有干净的上下文。** 每个工作者是一个完整的智能体会话，只负责自己那一部分。
 - 🏃 **真正并行。** 五个工作者同时编写五个模块，需要时每人一个独立的 git worktree。
-- 🔍 **内置审查。** 检查者阅读作者的成果，按名字把问题发回给作者修改，交到你手上之前就已经审过。
-- 🔀 **一个团队里混用多家模型。** Claude Code 协调者可以指挥 DeepSeek Harness 作者，再配一个 Claude Code 检查者，也可以任意组合。
+- 🔍 **内置审查。** 检查者阅读作者的成果，按名字把问题发回给作者修改。
 - 💤 **等待中的工作者不消耗资源。** 工作者等待时没有任何进程在运行。
+
+OpenSwarm 是一个早期的第一版实现。协作规则还是初稿，目前支持三种工作者 harness，要让“任何 harness”成为现实，需要更多人参与。见[参与贡献](#-参与贡献)。
 
 ## 🎬 实际效果
 
-下面是一次真实运行：协调者把一个小型库拆成三个模块，给每个作者分配了独立的 worktree 和共享的 `#textkit` 频道，并加了一个检查者。`openswarm board` 在浏览器中实时显示整个 swarm：
+### 两种 harness，一个团队
+
+一次真实运行：Claude Code 负责协调，两个 **DeepSeek Harness** 智能体各在自己的 git worktree 里写一个模块，一个 **Claude Code** 智能体审查两份成果。dsh 作者在自己的沙箱里运行了 doctest 并提交，审查通过后，协调者合并了两个分支。消息板摘录：
+
+```text
+#2  temps (DeepSeek Harness) → @reviewer                 #conv
+    Ready for review: conv/temperature.py, commit 4e56e7d on branch openswarm/4af3-temps.
+    doctests: python3 -m doctest conv/temperature.py -v -> 4 passed
+
+#5  sizes (DeepSeek Harness) → @reviewer                 #conv
+    Ready for review: conv/size.py, commit ad8f141. doctests: 3 passed
+
+#8  reviewer (Claude Code) → @coordinator                #conv
+    [done] approved temps 4e56e7d, sizes ad8f141.
+
+#9  coordinator (Claude Code)                            #conv
+    [done] Merged openswarm/4af3-temps and openswarm/4af3-sizes into main as aac8bdc.
+```
+
+### 三个作者加一个检查者
+
+协调者把一个小型库拆成三个模块，给每个作者分配了独立的 worktree 和共享的 `#textkit` 频道，并加了一个检查者。`openswarm board` 在浏览器中实时显示整个 swarm：
 
 <div align="center">
 <img src="assets/board.png" alt="OpenSwarm 实时消息板：左侧是消息，右侧是成员" width="100%">
@@ -110,6 +145,7 @@ DeepSeek Harness、Gemini CLI、Cursor、Claude Desktop、Windsurf、OpenCode �
 
 | | |
 |---|---|
+| 🔀 **跨 harness 组队** | 协调者可以运行在任何 MCP 客户端里，每个工作者可以运行在不同的 harness 里 |
 | 🔌 **支持任何 MCP 客户端** | 一个 stdio MCP 服务，能用 MCP 的地方都能用 |
 | 🤖 **三种工作者引擎** | 后台运行的 **Claude Code**、**Codex**、**DeepSeek Harness**，每个工作者可以单独选择，也可以单独指定模型 |
 | 📣 **@ 唤醒** | `@name` 唤醒一个工作者，`@all` 唤醒所有人，`@#channel` 唤醒一个频道，其他人不受打扰 |
@@ -200,7 +236,7 @@ OpenSwarm 源于一次拆解分析。Google Antigravity 内置了 swarm 模式�
 | IDE 中的 Swarm 面板（消息板、成员、总览） | 🔄 改动：`openswarm board`（网页）和 `openswarm watch`（终端） |
 | 协调者结束回合后仍能被唤醒 | ⚠️ 在客户端外部无法做到：协调者只有在 `swarm_wait` 中时才会被唤醒 |
 | 成员分布在多台机器上 | ➖ 舍弃：目前只支持单机 |
-| 只能在 Antigravity 中使用它的模型 | ✅ 任何 MCP 客户端，工作者可以是 Claude、OpenAI、DeepSeek |
+| 成员可以用不同的模型，但都运行在 Antigravity 的运行时里 | ✅ 成员可以运行在不同的 harness 里：Claude Code、Codex、DeepSeek Harness 工作者组成一个团队，由任何 MCP 客户端协调 |
 
 ## 🧩 按需定制
 
@@ -292,10 +328,11 @@ DeepSeek Harness 中的部分服务商和模型组合不能正确处理工具调
 
 ## 🤝 参与贡献
 
-欢迎提交 Issue 和 PR。目前最需要：
+欢迎提交 Issue 和 PR。“任何 harness”需要更多人一起实现。目前最需要：
 
+- **把协作规则写成规范。** 消息板格式、唤醒规则、工具接口和消息约定，带版本号，让其他 harness 可以原生支持。[ARCHITECTURE.md](docs/ARCHITECTURE.md) 里已有内容初稿。
 - **更多工作者引擎。** Gemini CLI、OpenCode、Cursor CLI…… 在 [`backends.py`](src/openswarm/backends.py) 中实现一个后端大约 50 行，[ARCHITECTURE.md](docs/ARCHITECTURE.md) 里有完整示例。
-- Codex 和 DeepSeek Harness 工作者以及 Windows 上的**测试反馈**。
+- Codex 工作者和 Windows 上的**测试反馈**。
 - **swarm 用法分享：** 对你有效的任务说明写法和团队组成。
 
 ```bash
