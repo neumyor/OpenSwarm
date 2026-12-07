@@ -269,6 +269,15 @@ board's API (`openswarm board`) is also easy to reuse:
 
 - `GET /api/swarms`: every swarm, newest first.
 - `GET /api/swarm/<id>?since=<n>`: the state, and posts after `n`, each with its `mentions`.
+  A working member also has `activity`: its turn number, action count and latest step.
+- `GET /api/swarm/<id>/member/<name>?turn=<n>`: every turn of a worker (when it ran,
+  how it ended, how many actions) and the steps of turn `n` (default: the latest).
+
+The steps come from the turn logs. Each worker CLI streams events into
+`logs/<name>.<turn>.out` while the turn runs (`claude -p --output-format stream-json`,
+`codex exec --json`, `dsh --json`), and [`progress.py`](../src/openswarm/progress.py)
+turns them into plain steps: read a file, ran a command, posted to the board, said
+something. To show a new CLI's progress, teach `parse_turn()` its event shapes.
 
 ### Run your changes
 

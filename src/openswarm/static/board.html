@@ -255,40 +255,113 @@ a.link { color: var(--link); text-decoration: none; }
 .panel { background: var(--card); border-radius: 16px; box-shadow: var(--shadow); padding: 16px 8px 8px; }
 .panel h2 { margin: 0 10px 8px; font-size: 15px; font-weight: 650; display: flex; justify-content: space-between; align-items: baseline; }
 .panel h2 span { font-size: 13px; font-weight: 400; color: var(--muted); }
-.member { border-radius: 12px; }
-.member + .member { margin-top: 2px; }
-.member.killed { opacity: .55; }
-.member summary {
-  list-style: none;
+.member {
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
+  width: 100%;
   padding: 8px 10px;
+  border: 0;
   border-radius: 12px;
-  cursor: pointer;
+  background: none;
+  text-align: left;
 }
-.member summary::-webkit-details-marker { display: none; }
-.member summary:hover { background: var(--hover); }
+button.member { cursor: pointer; }
+button.member:hover { background: var(--hover); }
+.member.on { background: var(--accent-soft); }
+.member + .member { margin-top: 2px; }
+.member.killed { opacity: .55; }
+.m-text { min-width: 0; }
 .m-name { font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-name small { font-size: 12px; font-weight: 600; color: var(--accent-text); margin-left: 6px; }
 .m-state { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chev { color: var(--faint); transition: transform .2s ease; }
-.member[open] .chev { transform: rotate(90deg); }
+.m-state.now { color: var(--text); }
+.m-state.m-failed { color: var(--red-text); }
+.chev { color: var(--faint); }
 .d-working { background: var(--green); animation: breathe 1.8s ease-in-out infinite; }
 .d-starting { background: var(--accent); }
 .d-waiting { background: var(--faint); opacity: .7; }
 .d-killed { background: transparent; border: 1.5px solid var(--faint); }
 @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .d-working { animation: none; } }
-.m-err { margin: 0 10px 6px 54px; font-size: 12.5px; color: var(--red-text); background: var(--red-soft); border-radius: 8px; padding: 6px 9px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow-y: auto; }
-.m-more { margin: 0 10px 10px 54px; font-size: 13px; color: var(--muted); }
-.m-more dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; }
-.m-more dt { color: var(--faint); }
-.m-more dd { margin: 0; overflow-wrap: anywhere; color: var(--text); }
-.m-more .mono { font-family: var(--mono); font-size: 12px; }
-.m-brief { margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18em; overflow-y: auto; background: var(--card-2); border-radius: 10px; padding: 9px 11px; color: var(--text); font-size: 13px; line-height: 1.55; }
-.m-brief-label { margin-top: 10px; color: var(--faint); }
+.m-err { margin: 12px 0 0; font-size: 12.5px; color: var(--red-text); background: var(--red-soft); border-radius: 10px; padding: 8px 11px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow-y: auto; }
+.mono { font-family: var(--mono); font-size: 12px; }
+.m-brief { margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22em; overflow-y: auto; background: var(--card-2); border-radius: 10px; padding: 10px 12px; color: var(--text); font-size: 13.5px; line-height: 1.6; }
+
+/* ---- progress sheet --------------------------------------------------- */
+.sheet-scrim { position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, .12); }
+[data-theme="dark"] .sheet-scrim { background: rgba(0, 0, 0, .4); }
+.sheet {
+  position: fixed;
+  z-index: 31;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  width: min(560px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+  border-radius: 18px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .22), 0 0 0 1px var(--line);
+  transform: translateX(24px);
+  opacity: 0;
+  transition: transform .22s ease, opacity .22s ease;
+}
+.sheet.in { transform: none; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .sheet { transition: none; } }
+.sheet-head { flex: none; display: flex; align-items: center; gap: 12px; padding: 18px 18px 14px 22px; border-bottom: 1px solid var(--line); }
+.sheet-who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; }
+.sheet-who .av { width: 42px; height: 42px; font-size: 15px; }
+.sheet-name { font-size: 19px; font-weight: 700; letter-spacing: -.01em; }
+.close { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--hover); color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.close:hover { color: var(--text); }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 22px 26px; }
+.facts { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; font-size: 13.5px; }
+.facts dt { color: var(--faint); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+details.brief { margin-top: 12px; font-size: 13.5px; }
+details.brief summary { cursor: pointer; color: var(--link); list-style: none; }
+details.brief summary::-webkit-details-marker { display: none; }
+.sec-title { margin: 22px 0 10px; font-size: 15px; font-weight: 650; }
+.turns { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.turns::-webkit-scrollbar { display: none; }
+.turn-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 4px 12px; font-size: 13px; background: var(--card-2); color: var(--muted); cursor: pointer; }
+.turn-chip:hover { color: var(--text); }
+.turn-chip.on { background: var(--text); color: var(--card); font-weight: 600; }
+.ts-ok { background: var(--green); }
+.ts-failed { background: var(--red); }
+.ts-stopped { background: var(--faint); }
+.ts-running { background: var(--green); animation: breathe 1.8s ease-in-out infinite; }
+.turn-sum { margin: 12px 0 6px; font-size: 13px; color: var(--muted); }
+.tstat { font-weight: 600; background: none !important; animation: none !important; }
+.tstat.ts-ok { color: var(--green-text); }
+.tstat.ts-failed { color: var(--red-text); }
+.tstat.ts-running { color: var(--green-text); }
+.tstat.ts-stopped { color: var(--muted); }
+.steps { list-style: none; margin: 0; padding: 0; position: relative; }
+.step { position: relative; }
+.step.act { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: start; padding: 7px 0; font-size: 14px; }
+.step.act + .step.act { border-top: 1px solid var(--line); }
+.ic { width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 700; }
+.ic.ok { background: var(--green-soft); color: var(--green-text); }
+.ic.bad { background: var(--red-soft); color: var(--red-text); }
+.ic.off { background: var(--card-2); color: var(--faint); }
+.spin { width: 16px; height: 16px; margin: 2px 0 0 1px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--green); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.act-text { min-width: 0; overflow-wrap: anywhere; }
+.verb { font-weight: 600; margin-right: 8px; }
+.lbl { color: var(--muted); }
+.lbl.code { font-family: var(--mono); font-size: 12.5px; color: var(--text); }
+.step.failed .verb { color: var(--red-text); }
+.step-err { margin-top: 3px; font-size: 12.5px; color: var(--red-text); }
+.step.say, .step.think { padding: 8px 0; }
+.bubble { background: var(--card-2); border-radius: 14px; padding: 10px 13px; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble.long, .think .bubble { cursor: pointer; }
+.bubble.clamp { display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }
+.think .bubble { background: none; padding: 0 0 0 30px; color: var(--faint); font-size: 13px; }
+.think .bubble.clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.step-note { padding: 8px 0; color: var(--faint); font-size: 13px; }
 .channel-row { padding: 8px 10px; font-size: 13.5px; }
 .channel-row + .channel-row { border-top: 1px solid var(--line); }
 .channel-row.archived { opacity: .5; }
@@ -388,6 +461,21 @@ a.link { color: var(--link); text-decoration: none; }
   </main>
 </div>
 
+<div class="sheet-scrim" id="sheet-scrim" hidden></div>
+<aside class="sheet" id="sheet" role="dialog" aria-modal="true" hidden>
+  <header class="sheet-head">
+    <div class="sheet-who" id="sheet-who"></div>
+    <button class="close" id="sheet-close" data-i-title="close"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+  </header>
+  <div class="sheet-body" id="sheet-body">
+    <div id="sheet-info"></div>
+    <div class="sec-title" data-i="progress"></div>
+    <div class="turns" id="turns"></div>
+    <div class="turn-sum" id="turn-sum"></div>
+    <ol class="steps" id="steps"></ol>
+  </div>
+</aside>
+
 <script>
 (() => {
   "use strict";
@@ -412,6 +500,20 @@ a.link { color: var(--link); text-decoration: none; }
       noSwarms: "No swarms yet", noSwarmsBody: "Ask your agent to do something “with a swarm”. The team and its conversation will appear here.",
       watching: (p) => `Watching ${p}`, notFound: "Swarm not found", notFoundBody: "Pick another one from the list.",
       noPosts: "No messages yet", noPostsBody: "The team will start talking here soon.", idle: "Idle",
+      progress: "Progress", close: "Close", defaultModel: "Tool default", thinking: "Thinking",
+      verbs: { read: "Read", edit: "Edit", write: "Write", run: "Run", search: "Search", web: "Browse", post: "Post",
+               board: "Read the board", wait: "Wait for messages", team: "Manage the team", plan: "Update the plan",
+               agent: "Start a subtask", tool: "Use" },
+      items: (n) => `${n} item${n === 1 ? "" : "s"}`, turnN: (n) => `Turn ${n}`,
+      reason_brief: "Got its task", reason_wake: "Woken by new messages", reason_resume: "Resumed after an interruption",
+      tstatus_running: "Running", tstatus_ok: "Finished", tstatus_failed: "Failed", tstatus_stopped: "Stopped",
+      startedAt: (c) => `started ${c}`, took: (d) => `took ${d}`, runningFor: (d) => `running for ${d}`,
+      actions: (n) => `${n} action${n === 1 ? "" : "s"}`, workingOn: "Working…", startingTurn: "Starting…",
+      noTurns: "Hasn't started working yet.", noSteps: "No actions in this turn.",
+      hiddenSteps: (n) => `${n} earlier steps not shown`,
+      noStream: "No steps recorded yet. If this swarm started before OpenSwarm was upgraded, its turns only report when they end; new swarms show every step.",
+      progressError: (m) => `Couldn't load progress (${m}). If the board was started before an upgrade, restart openswarm board.`,
+      legacy: (n) => `This turn ran before step-by-step progress was recorded: ${n} steps, only the final reply was kept.`,
     },
     zh: {
       swarms: "所有 Swarm", appearance: "外观", language: "语言", auto: "跟随系统", light: "浅色", dark: "深色",
@@ -427,6 +529,19 @@ a.link { color: var(--link); text-decoration: none; }
       noSwarms: "还没有 Swarm", noSwarmsBody: "让你的智能体“用 swarm 来做”一件事，团队和它们的对话就会出现在这里。",
       watching: (p) => `正在查看 ${p}`, notFound: "找不到这个 Swarm", notFoundBody: "请从左侧列表中选择另一个。",
       noPosts: "还没有消息", noPostsBody: "团队成员很快会在这里开始交流。", idle: "空闲",
+      progress: "工作进度", close: "关闭", defaultModel: "工具默认", thinking: "思考",
+      verbs: { read: "读取", edit: "修改", write: "写入", run: "运行", search: "查找", web: "查阅网页", post: "发消息",
+               board: "查看消息板", wait: "等待新消息", team: "管理团队", plan: "更新计划", agent: "派出子任务", tool: "使用" },
+      items: (n) => `${n} 项`, turnN: (n) => `第 ${n} 轮`,
+      reason_brief: "收到任务", reason_wake: "被新消息唤醒", reason_resume: "继续被中断的工作",
+      tstatus_running: "进行中", tstatus_ok: "已完成", tstatus_failed: "出错", tstatus_stopped: "已中断",
+      startedAt: (c) => `${c} 开始`, took: (d) => `用时 ${d}`, runningFor: (d) => `已进行 ${d}`,
+      actions: (n) => `${n} 步操作`, workingOn: "正在工作…", startingTurn: "正在启动…",
+      noTurns: "还没有开始工作。", noSteps: "这一轮没有操作。",
+      hiddenSteps: (n) => `更早的 ${n} 步未显示`,
+      noStream: "暂时没有逐步记录。如果这个 swarm 是在 OpenSwarm 升级前启动的，它的每一轮要结束后才会显示结果；新启动的 swarm 会显示每一步。",
+      progressError: (m) => `无法读取进度（${m}）。如果消息板是在升级前启动的，请重新运行 openswarm board。`,
+      legacy: (n) => `这一轮运行于进度记录功能加入之前：共 ${n} 步，只保存了最终回复。`,
     },
   };
   const lang = () => (root.lang.startsWith("zh") ? "zh" : "en");
@@ -437,6 +552,7 @@ a.link { color: var(--link); text-decoration: none; }
     root.lang = l === "zh" ? "zh-CN" : "en";
     if (save) try { localStorage.setItem("openswarm.lang", l); } catch (_) {}
     for (const el of document.querySelectorAll("[data-i]")) el.textContent = t(el.dataset.i);
+    for (const el of document.querySelectorAll("[data-i-title]")) { el.title = t(el.dataset.iTitle); el.setAttribute("aria-label", el.title); }
     for (const b of document.querySelectorAll("#theme-seg button")) { b.title = t(b.dataset.t); b.setAttribute("aria-label", t(b.dataset.t)); }
     for (const b of document.querySelectorAll("#lang-seg button")) b.classList.toggle("on", b.dataset.v === l);
     rerender();
@@ -667,6 +783,7 @@ a.link { color: var(--link); text-decoration: none; }
   }
 
   function selectSwarm(id) {
+    if (SH.name) closeSheet();
     S.gen++;
     S.id = id;
     S.lastSeq = 0;
@@ -702,6 +819,7 @@ a.link { color: var(--link); text-decoration: none; }
       S.state = state;
       renderHeader(state);
       renderMembers(state);
+      renderSheetInfo();
       renderChannels(state);
       appendPosts(data.messages || []);
     } catch (e) {
@@ -851,6 +969,7 @@ a.link { color: var(--link); text-decoration: none; }
     S.memberKey = S.channelKey = "";
     renderMembers(S.state);
     renderChannels(S.state);
+    if (SH.name) { SH.infoKey = SH.key = ""; renderSheetInfo(); loadSheet(); }
     const top = feed.scrollTop, bottom = atBottom();
     feed.innerHTML = "";
     S.lastDay = "";
@@ -891,9 +1010,20 @@ a.link { color: var(--link); text-decoration: none; }
   // ---- members -------------------------------------------------------------
   const CHEV = `<svg class="chev" width="8" height="12" viewBox="0 0 8 12" aria-hidden="true"><path d="M1.5 1.5L6 6l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
+  // One step in words: "Read report.md", "Run pytest -q", or what the agent said.
+  function stepWords(s) {
+    if (!s) return "";
+    if (s.kind === "text") return `“${s.text}”`;
+    if (s.kind === "think") return t("thinking");
+    const verb = t("verbs")[s.kind] || t("verbs").tool;
+    if (s.kind === "tool") return `${verb} ${s.tool || ""}`.trim();
+    if (s.kind === "plan") return s.label ? `${verb} · ${t("items", +s.label)}` : verb;
+    return s.label ? `${verb} ${s.label}` : verb;
+  }
+
   function renderMembers(st) {
     const members = st.members || {};
-    const key = JSON.stringify(members);
+    const key = JSON.stringify(members) + lang();
     if (key === S.memberKey) return;
     S.memberKey = key;
 
@@ -901,7 +1031,6 @@ a.link { color: var(--link); text-decoration: none; }
     const rank = (x) => (x.m.role === "coordinator" ? 0 : x.m.state === "killed" ? 2 : 1);
     list.sort((a, b) => rank(a) - rank(b) || a.i - b.i);
 
-    const open = new Set([...document.querySelectorAll("#members details[open]")].map((d) => d.dataset.name));
     const ws = list.filter((x) => x.m.role === "worker");
     const busy = ws.filter((x) => x.m.state === "working" || x.m.state === "starting").length;
     $("mcount").textContent = busy ? t("working", busy) : t("members", list.length);
@@ -909,32 +1038,203 @@ a.link { color: var(--link); text-decoration: none; }
     $("members").innerHTML = list.map(({ name, m }) => {
       const coord = m.role === "coordinator";
       const st8 = ["working", "starting", "waiting", "killed"].includes(m.state) ? m.state : "waiting";
-      const rows = [];
       const tool = TOOLS[m.backend] || m.backend;
-      if (tool) rows.push([t("tool"), esc(tool)]);
-      if (m.model) rows.push([t("model"), esc(m.model)]);
-      if (!coord && m.turns) rows.push([t("turns"), esc(lang() === "zh" ? `${m.turns} 轮` : `${m.turns} turn${m.turns === 1 ? "" : "s"}`)]);
-      if (m.parent && m.parent !== "coordinator") rows.push([t("addedBy"), mention(m.parent)]);
-      if (Array.isArray(m.channels) && m.channels.filter((c) => c !== "main").length)
-        rows.push([t("inChannels"), m.channels.filter((c) => c !== "main").map((c) => `<span class="chan">#${esc(c)}</span>`).join(" ")]);
-      if (m.workspace && !["inherit", "share", "shared"].includes(m.workspace)) rows.push([t("workspace"), `<span class="mono">${esc(m.workspace)}</span>`]);
-      const detail = (rows.length ? `<dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>` : "") +
-        (m.brief ? `<div class="m-brief-label">${esc(t("task"))}</div><div class="m-brief">${renderText(m.brief)}${m.brief_truncated ? "…" : ""}</div>` : "");
-      const sub = coord
-        ? `<span class="m-state">${esc(t("coordNote"))}</span>`
-        : `<span class="m-state"><i class="dot d-${st8}"></i>${esc(t("st_" + st8))}${tool ? ` · ${esc(tool)}` : ""}</span>`;
-      return `<details class="member${st8 === "killed" && !coord ? " killed" : ""}" data-name="${esc(name)}"${open.has(name) ? " open" : ""}>
-        <summary>${avatar(name)}<div style="min-width:0"><div class="m-name">${esc(name)}${coord ? `<small>${esc(t("coordinator"))}</small>` : ""}</div>${sub}</div>${detail ? CHEV : ""}</summary>
-        ${m.error ? `<div class="m-err"><b>${esc(t("lastError"))}</b>\n${esc(m.error)}</div>` : ""}
-        ${detail ? `<div class="m-more">${detail}</div>` : ""}
-      </details>`;
+      let sub;
+      if (coord) {
+        sub = `<span class="m-state">${esc(t("coordNote"))}</span>`;
+      } else if (st8 === "working" && m.activity && m.activity.last) {
+        const words = stepWords(m.activity.last);
+        sub = `<span class="m-state now" title="${esc(words)}"><i class="dot d-working"></i>${esc(words)}</span>`;
+      } else {
+        sub = `<span class="m-state"><i class="dot d-${st8}"></i>${esc(t("st_" + st8))}${tool ? ` · ${esc(tool)}` : ""}</span>`;
+      }
+      const err = m.error && !coord ? `<span class="m-state m-failed">${esc(t("lastError"))}</span>` : "";
+      const tag = coord ? "div" : "button";
+      return `<${tag} class="member${st8 === "killed" && !coord ? " killed" : ""}${SH.name === name ? " on" : ""}" data-name="${esc(name)}">
+        ${avatar(name)}<div class="m-text"><div class="m-name">${esc(name)}${coord ? `<small>${esc(t("coordinator"))}</small>` : ""}</div>${sub}${err}</div>${coord ? "" : CHEV}
+      </${tag}>`;
     }).join("");
   }
 
   $("members").addEventListener("click", (ev) => {
-    const a = ev.target.closest("a[data-seq]");
-    if (a) { ev.preventDefault(); jump(a.dataset.seq); }
+    const row = ev.target.closest("button.member");
+    if (row) openSheet(row.dataset.name);
   });
+
+  // ---- a worker's progress (the sheet) --------------------------------------
+  const SH = { name: null, turn: null, key: "", infoKey: "", timer: null, gen: 0, open: new Set(), firstTurns: true };
+  const sheet = $("sheet"), sheetBody = $("sheet-body");
+
+  function fmtDur(sec) {
+    sec = Math.max(0, Math.round(sec));
+    const zh = lang() === "zh";
+    if (sec < 60) return zh ? `${sec} 秒` : `${sec}s`;
+    if (sec < 3600) { const m = Math.floor(sec / 60), s = sec % 60; return zh ? `${m} 分 ${s} 秒` : `${m}m ${s}s`; }
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+    return zh ? `${h} 小时 ${m} 分` : `${h}h ${m}m`;
+  }
+
+  function openSheet(name) {
+    if (SH.name !== name) { SH.turn = null; SH.key = ""; SH.infoKey = ""; SH.open.clear(); SH.firstTurns = true; }
+    SH.name = name;
+    sheet.hidden = false;
+    $("sheet-scrim").hidden = false;
+    requestAnimationFrame(() => sheet.classList.add("in"));
+    $("steps").innerHTML = "";
+    $("turns").innerHTML = "";
+    $("turn-sum").textContent = "";
+    renderSheetInfo();
+    S.memberKey = "";
+    if (S.state) renderMembers(S.state);
+    loadSheet();
+  }
+
+  function closeSheet() {
+    SH.name = null;
+    SH.gen++;
+    clearTimeout(SH.timer);
+    sheet.classList.remove("in");
+    sheet.hidden = true;
+    $("sheet-scrim").hidden = true;
+    S.memberKey = "";
+    if (S.state) renderMembers(S.state);
+  }
+
+  function renderSheetInfo() {
+    const m = SH.name && S.state && (S.state.members || {})[SH.name];
+    if (!m) return;
+    const key = JSON.stringify(m) + lang();
+    if (key === SH.infoKey) return;
+    SH.infoKey = key;
+    const st8 = ["working", "starting", "waiting", "killed"].includes(m.state) ? m.state : "waiting";
+    const tool = TOOLS[m.backend] || m.backend;
+    $("sheet-who").innerHTML = `${avatar(SH.name)}<div class="m-text"><div class="sheet-name">${esc(SH.name)}</div>
+      <span class="m-state"><i class="dot d-${st8}"></i>${esc(t("st_" + st8))}${tool ? ` · ${esc(tool)}` : ""}</span></div>`;
+    const rows = [];
+    if (tool) rows.push([t("tool"), esc(tool)]);
+    rows.push([t("model"), esc(m.model || t("defaultModel"))]);
+    if (m.parent && m.parent !== "coordinator") rows.push([t("addedBy"), mention(m.parent)]);
+    if (Array.isArray(m.channels) && m.channels.filter((c) => c !== "main").length)
+      rows.push([t("inChannels"), m.channels.filter((c) => c !== "main").map((c) => `<span class="chan">#${esc(c)}</span>`).join(" ")]);
+    if (m.workspace && !["inherit", "share", "shared"].includes(m.workspace)) rows.push([t("workspace"), `<span class="mono">${esc(m.workspace)}</span>`]);
+    const wasOpen = $("sheet-info").querySelector("details[open]") !== null;
+    $("sheet-info").innerHTML =
+      `<dl class="facts">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>` +
+      (m.error ? `<div class="m-err"><b>${esc(t("lastError"))}</b>\n${esc(m.error)}</div>` : "") +
+      (m.brief ? `<details class="brief"${wasOpen ? " open" : ""}><summary>${esc(t("task"))}</summary><div class="m-brief">${renderText(m.brief)}${m.brief_truncated ? "…" : ""}</div></details>` : "");
+  }
+
+  async function loadSheet() {
+    const gen = ++SH.gen, name = SH.name, id = S.id;
+    clearTimeout(SH.timer);
+    if (!name || !id) return;
+    try {
+      const q = SH.turn ? `?turn=${SH.turn}` : "";
+      const data = await getJSON(`/api/swarm/${encodeURIComponent(id)}/member/${encodeURIComponent(name)}${q}`);
+      if (gen !== SH.gen) return;
+      renderSheet(data);
+    } catch (e) {
+      if (gen !== SH.gen) return;
+      const msg = /no worker/.test(e.message) ? t("noTurns") : t("progressError", e.message);
+      if (e.status && !$("steps").children.length) $("steps").innerHTML = `<li class="step-note">${esc(msg)}</li>`;
+    } finally {
+      if (gen === SH.gen && SH.name) SH.timer = setTimeout(loadSheet, POLL_MS);
+    }
+  }
+
+  function stepHtml(s, i, live) {
+    if (s.kind === "text") {
+      const long = s.text.length > 420 || s.text.split("\n").length > 8;
+      const clamp = long && !SH.open.has(i);
+      return `<li class="step say"><div class="bubble${clamp ? " clamp" : ""}${long ? " long" : ""}" data-i="${i}">${renderText(s.text)}</div></li>`;
+    }
+    if (s.kind === "think") {
+      return `<li class="step think"><div class="bubble${SH.open.has(i) ? "" : " clamp2"}" data-i="${i}"><b>${esc(t("thinking"))}</b> ${esc(s.text)}</div></li>`;
+    }
+    const status = s.status === "running" && !live ? "stopped" : s.status;
+    const icon = status === "running" ? `<span class="spin"></span>`
+      : status === "failed" ? `<span class="ic bad">✕</span>`
+      : status === "stopped" ? `<span class="ic off">–</span>`
+      : `<span class="ic ok">✓</span>`;
+    const verb = t("verbs")[s.kind] || t("verbs").tool;
+    let label = s.kind === "tool" ? (s.tool || "") : (s.label || "");
+    if (s.kind === "plan") label = s.label ? t("items", +s.label) : "";
+    const lbl = s.kind === "post" ? `<span class="lbl">${inline(label)}</span>`
+      : label ? `<span class="lbl${["read", "edit", "write", "run", "search"].includes(s.kind) ? " code" : ""}">${esc(label)}</span>` : "";
+    return `<li class="step act ${status}">${icon}<div class="act-text"><span class="verb">${esc(verb)}</span>${lbl}` +
+      (s.error ? `<div class="step-err">${esc(s.error)}</div>` : "") + `</div></li>`;
+  }
+
+  function renderSheet(data) {
+    const turns = data.turns || [], cur = data.turn;
+    // turn chips
+    const chips = turns.map((tn) => `<button class="turn-chip${cur && tn.n === cur.n ? " on" : ""}" data-n="${tn.n}">
+        <i class="dot ts-${tn.status}"></i>${esc(t("turnN", tn.n))}</button>`).join("");
+    if ($("turns").dataset.html !== chips) {
+      $("turns").innerHTML = chips;
+      $("turns").dataset.html = chips;
+      if (SH.firstTurns || !SH.turn) $("turns").scrollLeft = $("turns").scrollWidth;
+      SH.firstTurns = false;
+    }
+    if (!cur) {
+      $("turn-sum").textContent = "";
+      $("steps").innerHTML = `<li class="step-note">${esc(t("noTurns"))}</li>`;
+      return;
+    }
+    // summary line
+    const bits = [t("reason_" + cur.reason) || ""];
+    if (cur.started) bits.push(t("startedAt", clock(new Date(cur.started * 1000))));
+    if (cur.running && cur.started) bits.push(t("runningFor", fmtDur(Date.now() / 1000 - cur.started)));
+    else if (cur.started && cur.ended) bits.push(t("took", fmtDur(cur.ended - cur.started)));
+    const legacy = !cur.running && cur.actions === 0 && cur.stats && cur.stats.num_turns > 1;
+    if (cur.actions || !legacy) bits.push(t("actions", cur.actions || 0));
+    $("turn-sum").innerHTML = `<span class="tstat ts-${cur.status}">${esc(t("tstatus_" + cur.status))}</span> ${esc(bits.filter(Boolean).join(" · "))}`;
+
+    const key = JSON.stringify([cur.n, cur.status, cur.items, cur.error, [...SH.open], lang()]);
+    if (key === SH.key) return;
+    const firstPaint = SH.key === "" || JSON.parse(SH.key)[0] !== cur.n;
+    SH.key = key;
+    const stick = firstPaint || sheetBody.scrollHeight - sheetBody.scrollTop - sheetBody.clientHeight < 80;
+    const items = cur.items || [];
+    let html = "";
+    if (cur.hidden) html += `<li class="step-note">${esc(t("hiddenSteps", cur.hidden))}</li>`;
+    if (legacy) html += `<li class="step-note">${esc(t("legacy", cur.stats.num_turns))}</li>`;
+    html += items.map((s, i) => stepHtml(s, i, cur.running)).join("");
+    if (cur.running && !items.some((s) => s.status === "running")) {
+      const quiet = !items.length && cur.started && Date.now() / 1000 - cur.started > 30;
+      html += `<li class="step act running"><span class="spin"></span><div class="act-text"><span class="verb">${esc(items.length || quiet ? t("workingOn") : t("startingTurn"))}</span></div></li>`;
+      if (quiet) html += `<li class="step-note">${esc(t("noStream"))}</li>`;
+    }
+    if (!cur.running && cur.error) html += `<li class="step act failed"><span class="ic bad">✕</span><div class="act-text"><span class="verb">${esc(t("tstatus_failed"))}</span><div class="step-err">${esc(cur.error)}</div></div></li>`;
+    if (!html) html = `<li class="step-note">${esc(t("noSteps"))}</li>`;
+    $("steps").innerHTML = html;
+    if (stick && (firstPaint || cur.running)) sheetBody.scrollTop = sheetBody.scrollHeight;
+  }
+
+  $("turns").addEventListener("click", (ev) => {
+    const b = ev.target.closest(".turn-chip");
+    if (!b) return;
+    const n = +b.dataset.n;
+    const chips = [...$("turns").querySelectorAll(".turn-chip")];
+    const latest = chips.length && +chips[chips.length - 1].dataset.n === n;
+    SH.turn = latest ? null : n;   // the latest turn keeps following new turns
+    SH.key = "";
+    SH.open.clear();
+    loadSheet();
+  });
+  $("steps").addEventListener("click", (ev) => {
+    const a = ev.target.closest("a[data-seq]");
+    if (a) { ev.preventDefault(); jump(a.dataset.seq); return; }
+    const b = ev.target.closest(".bubble.long, .think .bubble");
+    if (!b || ev.target.closest("a")) return;
+    const i = +b.dataset.i;
+    if (SH.open.has(i)) SH.open.delete(i); else SH.open.add(i);
+    SH.key = "";
+    loadSheet();
+  });
+  $("sheet-close").addEventListener("click", closeSheet);
+  $("sheet-scrim").addEventListener("click", closeSheet);
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && SH.name) closeSheet(); });
 
   function renderChannels(st) {
     const chans = st.channels || {};

@@ -1,0 +1,96 @@
+import json
+
+from openswarm import progress
+from openswarm.backends import BACKENDS
+from openswarm.store import Swarm
+
+
+def lines(*events):
+    return "".join(json.dumps(e) + "\n" for e in events)
+
+
+CLAUDE = lines(
+    {"type": "system", "subtype": "init", "session_id": "s1"},
+    {"type": "assistant", "message": {"content": [{"type": "thinking", "thinking": ""}]}},
+    {"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "/w/src/a.py"}},
+        {"type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": "pytest -q"}}]}},
+    {"type": "user", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": "t1", "content": "1\tx"},
+        {"type": "tool_result", "tool_use_id": "t2", "content": "boom", "is_error": True}]}},
+    {"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "id": "t3", "name": "mcp__openswarm__post_message",
+         "input": {"text": "@coordinator [done] ok", "channel": "conv"}}]}},
+    {"type": "assistant", "message": {"content": [{"type": "text", "text": "All done."}]}},
+    {"type": "result", "subtype": "success", "is_error": False, "result": "All done.", "session_id": "s1",
+     "duration_ms": 1200, "num_turns": 3},
+)
+
+
+def test_claude_stream():
+    r = progress.parse_turn(CLAUDE, "/w")
+    assert r["done"] and not r["error"] and r["actions"] == 3
+    read, run, post, text = r["steps"]
+    assert (read["kind"], read["label"], read["status"]) == ("read", "src/a.py", "done")
+    assert (run["kind"], run["label"], run["status"], run["error"]) == ("run", "pytest -q", "failed", "boom")
+    assert (post["kind"], post["label"], post["status"]) == ("post", "#conv @coordinator [done] ok", "running")
+    assert text == {"kind": "text", "text": "All done."}
+    # the backend still reads the outcome from the stream
+    res = BACKENDS["claude"].parse(CLAUDE, "", 0)
+    assert res.ok and res.session == "s1" and res.final == "All done."
+
+
+def test_running_and_legacy_turns():
+    half = CLAUDE.split("\n")
+    r = progress.parse_turn("\n".join(half[:3]) + "\n", "/w")
+    assert not r["done"] and [s["status"] for s in r["steps"]] == ["running", "running"]
+    legacy = progress.parse_turn(lines({"type": "result", "is_error": False, "result": "final words", "num_turns": 9}))
+    assert legacy["done"] and legacy["actions"] == 0 and legacy["steps"] == [{"kind": "text", "text": "final words"}]
+    failed = progress.parse_turn(lines({"type": "result", "is_error": True, "result": "API Error: 529"}))
+    assert failed["error"] == "API Error: 529"
+
+
+def test_dsh_and_codex_streams():
+    dsh = progress.parse_turn(lines(
+        {"type": "session", "sessionId": "x"},
+        {"type": "tool_call", "callId": "c1", "tool": "write", "input": {"file_path": "/w/c.py", "content": "x"}},
+        {"type": "tool_result", "callId": "c1", "status": "completed", "result": "ok"},
+        {"type": "tool_call", "callId": "c2", "tool": "openswarm_swarm_wait", "input": {"since": 3}},
+        {"type": "text", "text": "Created c.py"},
+        {"type": "final", "sessionId": "x", "reason": {"kind": "completed"}, "text": "Created c.py"},
+    ), "/w")
+    assert dsh["done"] and [(s["kind"], s.get("label")) for s in dsh["steps"]] == \
+        [("write", "c.py"), ("wait", ""), ("text", None)]
+    codex = progress.parse_turn(lines(
+        {"type": "thread.started", "thread_id": "th"},
+        {"type": "item.started", "item": {"id": "i1", "type": "command_execution", "command": "go test ./..."}},
+        {"type": "item.completed", "item": {"id": "i1", "type": "command_execution", "command": "go test ./...",
+                                            "exit_code": 1, "aggregated_output": "FAIL"}},
+        {"type": "item.completed", "item": {"id": "i2", "type": "file_change", "changes": [{"path": "/w/a.go"}]}},
+        {"type": "item.completed", "item": {"id": "i3", "type": "agent_message", "text": "fixed"}},
+        {"type": "turn.completed"},
+    ), "/w")
+    assert codex["done"] and [(s["kind"], s.get("status")) for s in codex["steps"]] == \
+        [("run", "failed"), ("edit", "done"), ("text", None)]
+
+
+def test_member_progress_and_activity(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENSWARM_HOME", str(tmp_path / "home"))
+    swarm = Swarm.create("demo", cwd=str(tmp_path))
+    logs = swarm.logs
+    (logs / "w.001.prompt").write_text("You are \"w\", a worker")
+    (logs / "w.001.out").write_text(CLAUDE)
+    (logs / "w.001.err").write_text("")
+    (logs / "w.002.prompt").write_text("[openswarm] The board has new posts")
+    (logs / "w.002.out").write_text(CLAUDE.split("\n")[2] + "\n")
+    (logs / "w-2.001.prompt").write_text("not this worker")
+    member = {"role": "worker", "state": "working", "turns": 1, "cwd": "/w"}
+
+    data = progress.member_progress(logs, "w", member)
+    assert [(t["n"], t["status"], t["reason"]) for t in data["turns"]] == [(1, "ok", "brief"), (2, "running", "wake")]
+    assert data["turn"]["n"] == 2 and data["turn"]["items"][-1]["status"] == "running"
+    assert progress.member_progress(logs, "w", member, turn=1)["turn"]["actions"] == 3
+
+    act = progress.current_activity(logs, "w", member)
+    assert act["turn"] == 2 and act["actions"] == 2 and act["last"]["kind"] == "run"
+    assert progress.current_activity(logs, "w", dict(member, state="waiting")) is None

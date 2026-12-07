@@ -103,6 +103,21 @@ def _last_json_line(text: str) -> dict[str, Any] | None:
     return None
 
 
+def _result_line(text: str) -> dict[str, Any] | None:
+    """The closing ``{"type": "result"}`` event of a Claude Code stream (or the one
+    object that ``--output-format json`` prints)."""
+    for line in reversed(text.strip().splitlines()):
+        line = line.strip()
+        if line.startswith("{") and '"result"' in line:
+            try:
+                data = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(data, dict) and data.get("type") == "result":
+                return data
+    return None
+
+
 def _tail(text: str, limit: int = 600) -> str:
     text = text.strip()
     return text if len(text) <= limit else "..." + text[-limit:]
@@ -226,7 +241,8 @@ class ClaudeBackend(Backend):
 
     def launch(self, member, server, swarm_dir):
         updates: dict[str, Any] = {}
-        argv = [self.executable(), "-p", "--output-format", "json"]
+        # stream-json writes each step as it happens, so the board can show a running turn.
+        argv = [self.executable(), "-p", "--output-format", "stream-json", "--verbose"]
         if member.get("session_ready"):
             argv += ["--resume", member["session"]]
         elif member.get("fork_session"):
@@ -271,7 +287,7 @@ class ClaudeBackend(Backend):
         return env
 
     def parse(self, stdout, stderr, returncode):
-        data = _last_json_line(stdout)
+        data = _result_line(stdout) or _last_json_line(stdout)
         if data is None:
             return TurnResult(False, error=_tail(stderr or stdout) or f"claude exited with code {returncode}")
         if data.get("is_error") or returncode != 0:

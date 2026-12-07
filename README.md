@@ -182,7 +182,7 @@ Prefer the terminal? `openswarm watch` streams the same board.
 | 🔁 **Batches** | `tasks:[...]` or `n:5` adds `tester-1`…`tester-5` in one call. |
 | 🩺 **No silent stalls** | When nobody is working, the coordinator's wait returns `[idle]` with every unread post. Failed turns (quota, login, crash) are posted as `[error]`. |
 | 🔄 **Model switching** | `swarm{action:"model"}` moves a worker to another model when its quota runs out, and its conversation is kept. |
-| 📺 **Live board** | `openswarm board` (web) and `openswarm watch` (terminal). |
+| 📺 **Live board** | `openswarm board` (web) and `openswarm watch` (terminal). Click a worker to follow its turn step by step: the files it reads and edits, the commands it runs, what it posts. |
 | 📁 **Just files** | `board.jsonl` and `state.json` under `~/.openswarm`. Easy to grep, diff, back up and resume. |
 
 ## 🔧 How it works

@@ -6,6 +6,7 @@ Standard library only: a small ``ThreadingHTTPServer`` serves one static page
 - ``GET /``                        the page
 - ``GET /api/swarms``              ``{"swarms": [...], "home": ...}`` newest first
 - ``GET /api/swarm/<id>?since=N``  ``{"state": ..., "messages": [...]}``
+- ``GET /api/swarm/<id>/member/<name>?turn=N``  a worker's turns and the steps of one
 
 Everything is read through :class:`openswarm.store.Swarm`; the server never
 writes to a swarm.
@@ -25,6 +26,7 @@ from importlib.resources import files
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from . import progress
 from .store import Swarm, home, mentions
 
 BRIEF_LIMIT = 2000
@@ -32,8 +34,8 @@ _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,199}$")
 _LOOPBACK_NAMES = {"localhost", "127.0.0.1", "::1"}
 
 
-def _page() -> bytes:
-    return files("openswarm").joinpath("static/board.html").read_bytes()
+def _static(name: str) -> bytes:
+    return files("openswarm").joinpath("static", name).read_bytes()
 
 
 def _is_loopback(host: str) -> bool:
@@ -51,15 +53,30 @@ def swarm_payload(swarm_id: str, since: int = 0) -> dict[str, Any]:
         raise LookupError(f"no swarm matches {swarm_id!r}")
     swarm = Swarm.find(swarm_id)
     state = swarm.read_state()
-    for member in (state.get("members") or {}).values():
+    for name, member in (state.get("members") or {}).items():
         brief = member.get("brief")
         if isinstance(brief, str) and len(brief) > BRIEF_LIMIT:
             member["brief"] = brief[:BRIEF_LIMIT]
             member["brief_truncated"] = True
+        if member.get("role") == "worker":
+            activity = progress.current_activity(swarm.logs, name, member)
+            if activity:
+                member["activity"] = activity
     messages = swarm.messages(since)
     for msg in messages:
         msg["mentions"] = sorted(mentions(str(msg.get("text", ""))))
     return {"state": state, "messages": messages}
+
+
+def member_payload(swarm_id: str, name: str, turn: int | None = None) -> dict[str, Any]:
+    """The JSON body of ``/api/swarm/<id>/member/<name>``. Raises ``LookupError`` if unknown."""
+    if not _ID_RE.match(swarm_id) or ".." in swarm_id:
+        raise LookupError(f"no swarm matches {swarm_id!r}")
+    swarm = Swarm.find(swarm_id)
+    member = (swarm.read_state().get("members") or {}).get(name)
+    if not member or member.get("role") != "worker":
+        raise LookupError(f"no worker named {name!r}")
+    return progress.member_progress(swarm.logs, name, member, turn)
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -122,12 +139,27 @@ class _Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         path = url.path
         if path in ("/", "/index.html"):
-            self._send(HTTPStatus.OK, _page(), "text/html; charset=utf-8")
+            self._send(HTTPStatus.OK, self.server.page, "text/html; charset=utf-8")
         elif path in ("/favicon.ico", "/favicon.png"):
-            icon = files("openswarm").joinpath("static/favicon.png").read_bytes()
-            self._send(HTTPStatus.OK, icon, "image/png")
+            self._send(HTTPStatus.OK, self.server.icon, "image/png")
         elif path == "/api/swarms":
             self._json(HTTPStatus.OK, {"swarms": Swarm.list_all(), "home": str(home())})
+        elif path.startswith("/api/swarm/") and "/member/" in path:
+            swarm_id, _, name = path[len("/api/swarm/"):].partition("/member/")
+            raw_turn = (parse_qs(url.query).get("turn") or [""])[0]
+            try:
+                turn = int(raw_turn) if raw_turn else None
+                payload = member_payload(unquote(swarm_id), unquote(name).strip("/"), turn)
+            except ValueError:
+                self._error(HTTPStatus.BAD_REQUEST, f"bad turn: {raw_turn!r}")
+                return
+            except LookupError as exc:
+                self._error(HTTPStatus.NOT_FOUND, str(exc))
+                return
+            except (OSError, KeyError, TypeError) as exc:
+                self._error(HTTPStatus.SERVICE_UNAVAILABLE, f"swarm unreadable: {exc}")
+                return
+            self._json(HTTPStatus.OK, payload)
         elif path.startswith("/api/swarm/"):
             swarm_id = unquote(path[len("/api/swarm/"):]).strip("/")
             raw_since = (parse_qs(url.query).get("since") or ["0"])[0]
@@ -154,6 +186,10 @@ class BoardServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
     loopback_only = True
+    # The page is read once, at start: it must match this process's API even after
+    # an upgrade replaces the files on disk.
+    page = b""
+    icon = b""
 
     def handle_error(self, request: Any, client_address: Any) -> None:
         exc = sys.exc_info()[1]
@@ -171,6 +207,8 @@ def make_server(host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServe
     cls = _BoardServer6 if ":" in host else BoardServer
     server = cls((host, port), _Handler)
     server.loopback_only = _is_loopback(host)
+    server.page = _static("board.html")
+    server.icon = _static("favicon.png")
     return server
 
 

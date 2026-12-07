@@ -87,6 +87,25 @@ def test_swarm_api(board, tmp_path):
     assert status == 400 and "error" in json.loads(body)
 
 
+def test_member_progress_api(board, tmp_path):
+    swarm = Swarm.create("Progress", cwd=str(tmp_path))
+    with swarm.edit() as state:
+        state["members"]["w"] = {"role": "worker", "backend": "claude", "model": "", "state": "working",
+                                 "turns": 0, "cwd": str(tmp_path), "brief": "b", "error": ""}
+    (swarm.logs / "w.001.prompt").write_text("You are w")
+    (swarm.logs / "w.001.out").write_text(json.dumps({"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "id": "a", "name": "Bash", "input": {"command": "ls"}}]}}) + "\n")
+
+    status, _, body = fetch(f"{board}/api/swarm/{swarm.id}/member/w")
+    data = json.loads(body)
+    assert status == 200 and data["turn"]["running"] and data["turn"]["items"][0]["label"] == "ls"
+    status, _, body = fetch(f"{board}/api/swarm/{swarm.id}?since=0")
+    assert json.loads(body)["state"]["members"]["w"]["activity"]["last"]["kind"] == "run"
+    assert fetch(f"{board}/api/swarm/{swarm.id}/member/nobody")[0] == 404
+    assert fetch(f"{board}/api/swarm/{swarm.id}/member/coordinator")[0] == 404
+    assert fetch(f"{board}/api/swarm/{swarm.id}/member/w?turn=x")[0] == 400
+
+
 def test_unknown_and_bad_ids(board, tmp_path):
     Swarm.create("Other", cwd=str(tmp_path))
     for bad in ("no-such-swarm", "..%2F..%2Fetc", "%2Ftmp"):
