@@ -59,13 +59,33 @@ def tool_kind(tool: str) -> str:
     return _KINDS.get(re.split(r"__|\.|/", name)[-1], "tool")
 
 
+def _roots(cwd: str) -> list[str]:
+    """Directories to drop from paths: the worker's own folder, then the swarm's
+    (other workers' workspaces read as ``workspaces/<name>/...``)."""
+    out: list[str] = []
+    for root in (cwd or "").split(os.pathsep):
+        for r in (root, os.path.realpath(root) if root else ""):
+            r = r.rstrip(os.sep)
+            if r and r not in out:
+                out.append(r)
+    return out
+
+
 def _rel(path: str, cwd: str) -> str:
     path = str(path)
-    for root in {cwd, os.path.realpath(cwd)} if cwd else ():
-        if root and path.startswith(root.rstrip(os.sep) + os.sep):
-            return path[len(root.rstrip(os.sep)) + 1:]
+    for root in _roots(cwd):
+        if path.startswith(root + os.sep):
+            return path[len(root) + 1:]
     home = os.path.expanduser("~")
     return "~" + path[len(home):] if path.startswith(home + os.sep) else path
+
+
+def _shorten(text: str, cwd: str) -> str:
+    """Paths inside a command line, shortened like ``_rel``."""
+    for root in _roots(cwd):
+        text = text.replace(root + os.sep, "")
+    home = os.path.expanduser("~")
+    return text.replace(home + os.sep, "~" + os.sep)
 
 
 def _label(kind: str, inp: Any, cwd: str) -> str:
@@ -76,7 +96,7 @@ def _label(kind: str, inp: Any, cwd: str) -> str:
             return _short(", ".join(_rel(p.strip(), cwd) for p in inp[key].split(",")))
     if inp.get("command"):
         cmd = inp["command"]
-        return _short(" ".join(map(str, cmd)) if isinstance(cmd, list) else cmd)
+        return _short(_shorten(" ".join(map(str, cmd)) if isinstance(cmd, list) else str(cmd), cwd))
     if kind == "post":
         channel = inp.get("channel")
         return _short(("#" + channel + " " if channel and channel != "main" else "") + str(inp.get("text", "")))
@@ -245,6 +265,10 @@ def _parse_file(path: Path, cwd: str) -> dict[str, Any]:
     return result
 
 
+def _cwds(logs: Path, member: dict[str, Any]) -> str:
+    return os.pathsep.join(p for p in (str(member.get("cwd") or ""), str(logs.parent)) if p)
+
+
 def turn_numbers(logs: Path, name: str) -> list[int]:
     pattern = re.compile(rf"^{re.escape(name)}\.(\d+)\.prompt$")
     try:
@@ -276,7 +300,7 @@ def turn_summary(logs: Path, name: str, n: int, member: dict[str, Any], with_ste
         info["started"] = prompt.stat().st_mtime
     except OSError:
         info["started"] = None
-    parsed = _parse_file(out_path, str(member.get("cwd") or ""))
+    parsed = _parse_file(out_path, _cwds(logs, member))
     if not running:
         try:
             info["ended"] = max(out_path.stat().st_mtime, err_path.stat().st_mtime)
@@ -317,7 +341,7 @@ def current_activity(logs: Path, name: str, member: dict[str, Any]) -> dict[str,
     if member.get("state") != "working":
         return None
     n = int(member.get("turns") or 0) + 1
-    parsed = _parse_file(logs / f"{name}.{n:03d}.out", str(member.get("cwd") or ""))
+    parsed = _parse_file(logs / f"{name}.{n:03d}.out", _cwds(logs, member))
     last = parsed["steps"][-1] if parsed["steps"] else None
     if last and last.get("text"):
         last = {"kind": last["kind"], "text": _short(last["text"], 140)}

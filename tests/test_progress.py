@@ -94,3 +94,10 @@ def test_member_progress_and_activity(tmp_path, monkeypatch):
     act = progress.current_activity(logs, "w", member)
     assert act["turn"] == 2 and act["actions"] == 2 and act["last"]["kind"] == "run"
     assert progress.current_activity(logs, "w", dict(member, state="waiting")) is None
+
+
+def test_paths_in_commands_are_shortened():
+    r = progress.parse_turn(lines(
+        {"type": "tool_call", "callId": "c", "tool": "bash",
+         "input": {"command": "git -C /s/x/workspaces/temps show abc && cat /w/src/a.py"}}), "/w:/s/x")
+    assert r["steps"][0]["label"] == "git -C workspaces/temps show abc && cat src/a.py"
