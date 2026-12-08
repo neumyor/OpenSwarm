@@ -56,6 +56,10 @@ codex --version    # OpenAI Codex
 dsh --version      # DeepSeek Harness
 ```
 
+On macOS, Codex may not be on PATH but bundled with the ChatGPT or Codex desktop app, at
+`/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex` (or `Codex.app`).
+OpenSwarm finds that copy by itself; use its full path for the check below.
+
 For each CLI that exists, run a quick headless check:
 
 | CLI | Check | Works if |
@@ -229,6 +233,11 @@ Say this, filling in the parts in angle brackets:
 
 After the restart, you can check the install yourself: you should have the tools
 `swarm`, `post_message`, `read_board` and `swarm_wait`.
+
+Before your first swarm, it is worth reading
+[docs/playbook.md](docs/playbook.md) (team shapes and briefs that worked) and, if you
+mix harnesses, [docs/harnesses.md](docs/harnesses.md). If a worker's turn fails, see
+[docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## Upgrade
 

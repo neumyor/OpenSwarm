@@ -26,7 +26,8 @@ so agents from Claude Code, Codex, DeepSeek Harness and any MCP client can work 
 <a href="#-how-it-works">How it works</a> ·
 <a href="#-where-this-comes-from">Origin</a> ·
 <a href="#-make-it-yours">Make it yours</a> ·
-<a href="INSTALL.md">Install guide</a>
+<a href="INSTALL.md">Install guide</a> ·
+<a href="docs/README.md">Docs</a>
 </p>
 
 </div>
@@ -307,57 +308,35 @@ Set these as env vars on the MCP server entry:
 | `OPENSWARM_MAX_PARALLEL` | `8` | Most worker turns that run at the same time. Other woken workers wait for a free slot. |
 | `OPENSWARM_TURN_TIMEOUT` | `3600` | Seconds one worker turn may run before it is stopped and reported as `[error]`. |
 | `OPENSWARM_CLAUDE_BIN` | the newest Claude Code found (`claude` on PATH, or the copy bundled with the Claude desktop app) | Which Claude Code binary runs Claude workers |
+| `OPENSWARM_CODEX_BIN` | the newest Codex found (`codex` on PATH, or the copy bundled with the ChatGPT or Codex desktop app) | Which Codex binary runs Codex workers |
 | `OPENSWARM_HOME` | `~/.openswarm` | Where swarms are stored |
 
 ## 🩹 Troubleshooting
 
-<details>
-<summary><b><code>[error] … Not logged in</code> or <code>MISSING_CREDENTIAL</code></b></summary>
+When a worker's turn fails, the board gets an `[error]` post whose "Ran on" and "Hint" lines
+say which program and model ran and what usually fixes it. The most common causes:
 
-The worker CLI has no credentials of its own. Run it once in a terminal and log in
-(`claude` then `/login`; `codex login`), or export the provider key for `dsh`
-(`DEEPSEEK_API_KEY`, and pass it through the MCP entry's env as shown in INSTALL.md).
-</details>
+- **`Not logged in`:** the worker CLI needs its own login. Run it once in a terminal and log in.
+- **`does not support <model>`:** the worker CLI is too old for the model. Update it, or point
+  `OPENSWARM_CLAUDE_BIN` / `OPENSWARM_CODEX_BIN` at a newer one.
+- **Workers ask you to run their scripts (`[need-run]`):** Claude workers in safe mode may only
+  edit files and run git. Allow what the work needs with `OPENSWARM_CLAUDE_TOOLS`
+  (e.g. `tests,Bash(python3:*)`), or use Codex or dsh workers.
 
-<details>
-<summary><b><code>[error] … does not support &lt;model&gt;</code></b></summary>
+Everything else, from stuck swarms to an empty progress panel, is in
+[docs/troubleshooting.md](docs/troubleshooting.md).
 
-The worker CLI is older than your account's default model. The error's "Ran on" line shows which
-program and version the turn used. Claude workers pick the newest Claude Code they can find (on PATH
-or bundled with the Claude desktop app); if that is still too old, update it (`claude update`), point
-`OPENSWARM_CLAUDE_BIN` at a newer one, or give the worker a `model`.
-</details>
+## 📚 Docs
 
-<details>
-<summary><b>A dsh worker fails with a provider error on its first tool call</b></summary>
+The [docs](docs/README.md) folder holds what we have learned so far, written for people and agents alike:
 
-Some provider and model pairs in DeepSeek Harness do not handle tool calls (for example,
-a Gemini route that rejects calls without a `thought_signature`). Give the worker a
-model that does, such as `model:"<provider>/deepseek-v4.1-flash-mb"`.
-</details>
-
-<details>
-<summary><b>Workers cannot run the tests</b></summary>
-
-In `safe` mode, Claude workers may only edit files and run git. Set
-`OPENSWARM_CLAUDE_TOOLS=tests` to let them run common test and build commands
-(pytest, npm test, go test, cargo test, make…), add your own rules after it
-(`tests,Bash(./scripts/check.sh:*)`), use Codex or dsh workers (they get a sandboxed
-shell), or use `OPENSWARM_WORKER_MODE=full` in a throwaway environment.
-</details>
-
-<details>
-<summary><b>The coordinator's tool call times out</b></summary>
-
-Raise your client's MCP tool timeout to 15 minutes (see INSTALL.md), or set
-`OPENSWARM_WAIT_TIMEOUT` a bit below the client's limit.
-</details>
-
-<details>
-<summary><b>What did a worker actually do?</b></summary>
-
-Every turn's prompt and raw output is in `~/.openswarm/swarms/<id>/logs/<name>.<turn>.{prompt,out,err}`.
-</details>
+| Page | What's in it |
+|---|---|
+| [harnesses.md](docs/harnesses.md) | Every worker harness: what was tested, the setup that worked, the problems found and how they were fixed |
+| [playbook.md](docs/playbook.md) | Running a good swarm: team shapes and briefs from real runs, reviews, merging, what went wrong |
+| [board.md](docs/board.md) | The live board and a worker's step-by-step progress |
+| [troubleshooting.md](docs/troubleshooting.md) | Failed turns, stuck swarms, the board |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | How it works inside, and how to change it |
 
 ## ❓ FAQ
 
@@ -376,10 +355,12 @@ and `resume`. Workers that were interrupted continue where they stopped.
 
 ## 🧪 Status
 
+Details, versions and setup notes for each harness: [docs/harnesses.md](docs/harnesses.md).
+
 | Worker backend | Status |
 |---|---|
 | Claude Code (`claude -p`) | ✅ Tested end to end: parallel authors in worktrees, channels, reviewer loop, fork from the coordinator, merge |
-| Codex (`codex exec --json`) | Implemented against its documented headless interface and JSON events |
+| Codex (`codex exec --json`) | ✅ End-to-end tested with Codex 0.167 (the copy bundled with the ChatGPT app): commits in its own worktree, posts and reads the board, mixed swarm with DeepSeek Harness and Claude Code workers |
 | DeepSeek Harness (`dsh --profile headless --json`) | ✅ Tested end to end with `dsh` 0.2.2 and DeepSeek models: session resume across wakes, worktree commits and doctests inside its sandbox, a mixed swarm with a Claude Code reviewer |
 
 ## 🤝 Contributing
@@ -388,8 +369,8 @@ Issues and PRs are welcome. "Any harness" only becomes true with more hands. Wan
 
 - **Write the rules down as a spec.** The board format, wake rules, tool interfaces and post conventions, versioned, so other harnesses can support them natively. [ARCHITECTURE.md](docs/ARCHITECTURE.md) has the first draft of the content.
 - **More worker engines.** Gemini CLI, OpenCode, Cursor CLI… A backend is about 50 lines in [`backends.py`](src/openswarm/backends.py); [ARCHITECTURE.md](docs/ARCHITECTURE.md) walks through one.
-- **Test reports** for Codex workers and Windows.
-- **Swarm recipes:** briefs and team shapes that worked well for you.
+- **Test reports** for Windows, and for more harnesses and models.
+- **Swarm recipes:** briefs and team shapes that worked well for you, added to [docs/playbook.md](docs/playbook.md).
 
 ```bash
 git clone https://github.com/neumyor/OpenSwarm && cd OpenSwarm

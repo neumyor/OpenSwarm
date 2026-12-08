@@ -26,7 +26,8 @@
 <a href="#-工作原理">工作原理</a> ·
 <a href="#-项目由来">项目由来</a> ·
 <a href="#-按需定制">按需定制</a> ·
-<a href="INSTALL.md">安装指南</a>
+<a href="INSTALL.md">安装指南</a> ·
+<a href="docs/README.md">文档</a>
 </p>
 
 </div>
@@ -268,45 +269,30 @@ OpenSwarm 刻意保持精简：约 2000 行 Python 和一个 HTML 页面，不�
 | `OPENSWARM_MAX_PARALLEL` | `8` | 同时运行的工作者回合数上限，其余被唤醒的工作者排队等待 |
 | `OPENSWARM_TURN_TIMEOUT` | `3600` | 单个工作者回合最长运行时间（秒），超时后停止并以 `[error]` 报告 |
 | `OPENSWARM_CLAUDE_BIN` | 能找到的最新版 Claude Code（PATH 上的 `claude`，或 Claude 桌面应用自带的版本） | 运行 Claude 工作者的 Claude Code 程序 |
+| `OPENSWARM_CODEX_BIN` | 能找到的最新版 Codex（PATH 上的 `codex`，或 ChatGPT、Codex 桌面应用自带的版本） | 运行 Codex 工作者的 Codex 程序 |
 | `OPENSWARM_HOME` | `~/.openswarm` | swarm 数据的保存位置 |
 
 ## 🩹 常见问题排查
 
-<details>
-<summary><b><code>[error] … Not logged in</code> 或 <code>MISSING_CREDENTIAL</code></b></summary>
+工作者的某个回合失败时，消息板上会出现一条 `[error]` 消息，其中“Ran on”一行写明用的是哪个程序和模型，“Hint”一行写明通常的解决办法。最常见的几种：
 
-工作者命令行工具没有自己的登录凭据。在终端里运行一次并登录（`claude` 后输入 `/login`；`codex login`），或者为 `dsh` 设置模型服务商的密钥（`DEEPSEEK_API_KEY`，并按 INSTALL.md 的说明通过 MCP 条目的 env 传入）。
-</details>
+- **`Not logged in`：** 工作者命令行工具需要自己登录。在终端里运行一次并登录即可。
+- **`does not support <model>`：** 工作者命令行工具的版本太旧，不支持这个模型。请更新，或用 `OPENSWARM_CLAUDE_BIN` / `OPENSWARM_CODEX_BIN` 指向较新的版本。
+- **工作者请你帮它运行脚本（`[need-run]`）：** safe 模式下 Claude 工作者只能修改文件和运行 git。用 `OPENSWARM_CLAUDE_TOOLS` 放开工作需要的命令（例如 `tests,Bash(python3:*)`），或改用 Codex、dsh 工作者。
 
-<details>
-<summary><b><code>[error] … does not support &lt;model&gt;</code></b></summary>
+其他问题，比如 swarm 卡住、进度面板没有内容，见 [docs/troubleshooting.md](docs/troubleshooting.md)（英文）。
 
-工作者命令行工具的版本低于账号默认模型的要求。报错中的“Ran on”一行写明了这个回合用的程序和版本。Claude 工作者会自动选用能找到的最新版 Claude Code（PATH 上的，或 Claude 桌面应用自带的）；如果它仍然太旧，请更新（`claude update`），或用 `OPENSWARM_CLAUDE_BIN` 指向较新的版本，或在添加工作者时指定 `model`。
-</details>
+## 📚 文档
 
-<details>
-<summary><b>dsh 工作者第一次调用工具时报服务商错误</b></summary>
+[docs](docs/README.md) 文件夹里整理了目前积累的经验，人和智能体都可以直接阅读（目前为英文）：
 
-DeepSeek Harness 中的部分服务商和模型组合不能正确处理工具调用（例如某个 Gemini 线路会拒绝没有 `thought_signature` 的调用）。给这个工作者换一个能正常调用工具的模型，例如 `model:"<服务商>/deepseek-v4.1-flash-mb"`。
-</details>
-
-<details>
-<summary><b>工作者无法运行测试</b></summary>
-
-`safe` 模式下 Claude 工作者只能修改文件和运行 git。设置 `OPENSWARM_CLAUDE_TOOLS=tests` 可以让它们运行常用的测试和构建命令（pytest、npm test、go test、cargo test、make 等），也可以在后面追加自己的规则（`tests,Bash(./scripts/check.sh:*)`）；或者改用 Codex、dsh 工作者（命令在沙箱中运行），或在可丢弃的环境中设置 `OPENSWARM_WORKER_MODE=full`。
-</details>
-
-<details>
-<summary><b>协调者的工具调用超时</b></summary>
-
-把客户端的 MCP 工具超时调到 15 分钟（见 INSTALL.md），或者把 `OPENSWARM_WAIT_TIMEOUT` 设为略低于客户端限制的值。
-</details>
-
-<details>
-<summary><b>想知道某个工作者具体做了什么</b></summary>
-
-每个回合的提示词和原始输出都在 `~/.openswarm/swarms/<id>/logs/<name>.<回合>.{prompt,out,err}`。
-</details>
+| 页面 | 内容 |
+|---|---|
+| [harnesses.md](docs/harnesses.md) | 每种工作者 harness：测试过哪些版本、可用的配置、遇到的问题和解决办法 |
+| [playbook.md](docs/playbook.md) | 怎样带好一个 swarm：真实运行中的团队组成和任务说明、审查、合并、踩过的坑 |
+| [board.md](docs/board.md) | 实时消息板，以及逐步查看工作者的进度 |
+| [troubleshooting.md](docs/troubleshooting.md) | 回合失败、swarm 卡住、消息板问题 |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | 内部实现，以及如何修改 |
 
 ## ❓ 问答
 
@@ -320,10 +306,12 @@ DeepSeek Harness 中的部分服务商和模型组合不能正确处理工具调
 
 ## 🧪 支持情况
 
+每种 harness 的测试版本和配置说明见 [docs/harnesses.md](docs/harnesses.md)。
+
 | 工作者后端 | 状态 |
 |---|---|
 | Claude Code（`claude -p`） | ✅ 已完成端到端测试：作者在各自的 worktree 中并行工作、频道、检查者往返修改、从协调者分叉、合并 |
-| Codex（`codex exec --json`） | 按官方文档中的后台模式接口和 JSON 事件实现 |
+| Codex（`codex exec --json`） | ✅ 已用 Codex 0.167（ChatGPT 桌面应用自带的版本）完成端到端测试：在自己的 worktree 中提交、读写消息板、与 DeepSeek Harness 和 Claude Code 工作者混合组成 swarm |
 | DeepSeek Harness（`dsh --profile headless --json`） | ✅ 已用 `dsh` 0.2.2 和 DeepSeek 模型完成端到端测试：多次唤醒之间恢复同一会话、在沙箱内的 worktree 中提交代码并运行 doctest、与 Claude Code 检查者混合组成 swarm |
 
 ## 🤝 参与贡献
@@ -332,8 +320,8 @@ DeepSeek Harness 中的部分服务商和模型组合不能正确处理工具调
 
 - **把协作规则写成规范。** 消息板格式、唤醒规则、工具接口和消息约定，带版本号，让其他 harness 可以原生支持。[ARCHITECTURE.md](docs/ARCHITECTURE.md) 里已有内容初稿。
 - **更多工作者引擎。** Gemini CLI、OpenCode、Cursor CLI…… 在 [`backends.py`](src/openswarm/backends.py) 中实现一个后端大约 50 行，[ARCHITECTURE.md](docs/ARCHITECTURE.md) 里有完整示例。
-- Codex 工作者和 Windows 上的**测试反馈**。
-- **swarm 用法分享：** 对你有效的任务说明写法和团队组成。
+- Windows 上的**测试反馈**，以及更多 harness 和模型的测试反馈。
+- **swarm 用法分享：** 对你有效的任务说明写法和团队组成，欢迎补充到 [docs/playbook.md](docs/playbook.md)。
 
 ```bash
 git clone https://github.com/neumyor/OpenSwarm && cd OpenSwarm

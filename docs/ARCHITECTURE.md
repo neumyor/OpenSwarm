@@ -205,6 +205,12 @@ Claude workers run `$OPENSWARM_CLAUDE_BIN` when it is set. Otherwise OpenSwarm
 compares `claude` on PATH with the copies bundled with the Claude desktop app and
 runs the newest. (An MCP server started by the app is not told which binary the
 app runs, and an older `claude` on PATH may not support the account's default model.)
+Codex workers likewise run `$OPENSWARM_CODEX_BIN`, else the newest of `codex` on
+PATH and the copies bundled with the ChatGPT and Codex desktop apps. Codex keeps
+`.git` read-only even inside its workspace, so Codex workers are always given the
+repository's git directory with `--add-dir`, and the openswarm tools are marked
+`default_tools_approval_mode = "approve"` so the never-ask approval policy does not
+reject them.
 Every `[error]` post names the program, version and model of the failed turn.
 
 ---
