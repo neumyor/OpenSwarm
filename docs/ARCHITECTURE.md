@@ -88,7 +88,7 @@ MCP client. The table shows how each piece is rebuilt.
 | Antigravity piece | OpenSwarm replacement | Code |
 |---|---|---|
 | Four swarm tools in the runtime | The same four tools in an MCP server | [`server.py`](../src/openswarm/server.py) |
-| A worker is a conversation in the IDE | A worker is a headless CLI session (`claude -p`, `codex exec`, `dsh --profile headless`) | [`backends.py`](../src/openswarm/backends.py) |
+| A worker is a conversation in the IDE | A worker is a headless CLI session (`claude -p`, `codex exec`, `dsh --profile headless`, `agy --print`) | [`harnesses/`](../src/openswarm/harnesses/), one module per CLI |
 | Wake-up message injected into a parked conversation | A per-swarm daemon resumes the worker's session with a wake-up prompt | [`daemon.py`](../src/openswarm/daemon.py) |
 | Turn-start reminder | Wake-up prompt says "new posts up to #N, you have read up to #M" | [`prompts.py`](../src/openswarm/prompts.py) |
 | Park guard | `swarm_wait` refuses to park while posts for the worker are waiting; the daemon also re-runs a worker whose turn ended with unread mentions | [`server.py`](../src/openswarm/server.py), [`store.py`](../src/openswarm/store.py) |
@@ -193,10 +193,10 @@ a result posted without an @mention, at no token cost.
 
 Workers cannot stop to ask a human, so they run with permissions decided up front:
 
-| Mode | Claude Code | Codex | DeepSeek Harness |
-|---|---|---|---|
-| `safe` (default) | `acceptEdits`, plus git and the OpenSwarm tools; `OPENSWARM_CLAUDE_TOOLS` adds more (`tests` = common test and build commands) | `--sandbox workspace-write` | `--permission-mode workspace-write` |
-| `full` | `bypassPermissions` | `--dangerously-bypass-approvals-and-sandbox` | `danger-full-access` |
+| Mode | Claude Code | Codex | DeepSeek Harness | Antigravity CLI |
+|---|---|---|---|---|
+| `safe` (default) | `acceptEdits`, plus git and the OpenSwarm tools; `OPENSWARM_CLAUDE_TOOLS` adds more (`tests` = common test and build commands) | `--sandbox workspace-write` | `--permission-mode workspace-write` | allow rules via `--settings`: the OpenSwarm tools, writes in its folder, git, read-only commands; `OPENSWARM_AGY_TOOLS` adds more |
+| `full` | `bypassPermissions` | `--dangerously-bypass-approvals-and-sandbox` | `danger-full-access` | `--dangerously-skip-permissions` |
 
 Workers in a git worktree are also given access to the repository's shared git
 directory, so they can commit.
@@ -229,13 +229,39 @@ Every `[error]` post names the program, version and model of the failed turn.
 
 ### Add a worker engine
 
-A backend turns "run this prompt as the next turn of this worker" into a command,
-and turns the command's output into a `TurnResult`. Sketch for a hypothetical
-`mycli` that prints JSON lines:
+Everything about one harness lives in one module under
+[`src/openswarm/harnesses/`](../src/openswarm/harnesses/): how to find and launch the CLI,
+how to read its outcome, how to read its event stream into progress steps, and its
+quirks. The rest of OpenSwarm (daemon, tools, board) only uses the `Backend` interface in
+[`base.py`](../src/openswarm/harnesses/base.py), and a test fails if a harness name
+shows up outside the package.
+
+| Method / attribute | What it does | Default |
+|---|---|---|
+| `name`, `label` | The `backend` value, and the name people know it by (shown on the board) | |
+| `launch(member, server, swarm_dir)` | The command line for the next turn, as a `Launch` | required |
+| `parse(stdout, stderr, returncode)` | The turn's outcome, as a `TurnResult` | required |
+| `read_event(event, steps)` | Record one event of the stream in `steps` (`steps.tool`, `close`, `words`, `stream_text`, `finish`); False if the event is not this CLI's | ignores events |
+| `tool_kinds` | This CLI's tool names as step kinds (`"run_command": "run"`) | none |
+| `available()`, `missing()` | Whether the CLI can run here, and what to tell the user if not | `binary` on PATH |
+| `check_model(model)` | Raise `ValueError` for a model the CLI cannot take | accepts anything |
+| `inside()`, `coordinator_session()` | Whether this server runs inside the harness, and its session id (for `fork:"coordinator"`) | no |
+| `can_fork`, `model_hint` | Shown by `swarm{action:"models"}` | `True`, "the CLI's own model name" |
+| `describe()`, `hint(error)` | The "Ran on" and "Hint" lines of an `[error]` post | program and model; none |
+
+A sketch for a hypothetical `mycli` that prints JSON lines:
 
 ```python
+# src/openswarm/harnesses/mycli.py
+import json
+import os
+
+from .base import Backend, Launch, TurnResult, json_lines
+
+
 class MyCliBackend(Backend):
     name = "mycli"
+    label = "My CLI"
     binary = "mycli"
     can_fork = False
 
@@ -250,16 +276,33 @@ class MyCliBackend(Backend):
         return Launch(argv, dict(os.environ))  # the prompt arrives on stdin
 
     def parse(self, stdout, stderr, returncode):
-        events = [json.loads(l) for l in stdout.splitlines() if l.startswith("{")]
+        events = list(json_lines(stdout))
         session = next((e["session"] for e in events if "session" in e), None)
         if returncode != 0:
             return TurnResult(False, session, error=stderr[-600:])
         return TurnResult(True, session, final=events[-1].get("text", "") if events else "")
+
+    def read_event(self, event, steps):
+        if event.get("type") == "tool":
+            steps.tool(event["id"], event["name"], event.get("input"))
+        elif event.get("type") == "tool_done":
+            steps.close(event["id"], failed=not event.get("ok"))
+        elif event.get("type") == "done":
+            steps.finish()
+        else:
+            return False
+        return True
 ```
 
-Then add it to `BACKENDS` at the bottom of `backends.py`, and add a parser test
-in `tests/test_core.py` with a captured sample of the CLI's real output. The
-daemon, wake rules and tools need no changes.
+Then list it in `HARNESSES` in
+[`harnesses/__init__.py`](../src/openswarm/harnesses/__init__.py), and add tests with a
+captured sample of the CLI's real output. The daemon, wake rules, tools and board need
+no changes. [docs/harnesses.md](harnesses.md#adding-a-harness) lists what to check about
+a new CLI.
+
+If the CLI is also used as a coordinator and bends the MCP protocol, put the
+workaround in [`compat.py`](../src/openswarm/compat.py), which filters what clients send
+to the `openswarm` server.
 
 ### Change who wakes, and when
 
@@ -281,9 +324,11 @@ board's API (`openswarm board`) is also easy to reuse:
 
 The steps come from the turn logs. Each worker CLI streams events into
 `logs/<name>.<turn>.out` while the turn runs (`claude -p --output-format stream-json`,
-`codex exec --json`, `dsh --json`), and [`progress.py`](../src/openswarm/progress.py)
-turns them into plain steps: read a file, ran a command, posted to the board, said
-something. To show a new CLI's progress, teach `parse_turn()` its event shapes.
+`codex exec --json`, `dsh --json`, `agy --output-format stream-json`). Each harness module
+reads its own stream (`read_event`), and [`progress.py`](../src/openswarm/progress.py)
+turns the result into plain steps: read a file, ran a command, posted to the board, said
+something. The board learns each harness's display name from the `harnesses` field of
+`/api/swarm/<id>`.
 
 ### Run your changes
 

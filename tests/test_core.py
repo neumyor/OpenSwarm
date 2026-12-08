@@ -6,7 +6,8 @@ import time
 
 import pytest
 
-from openswarm.backends import Backend, ClaudeBackend, CodexBackend, DshBackend, Launch, TurnResult
+from openswarm.harnesses import (PROMPT_ARG, AgyBackend, Backend, ClaudeBackend, CodexBackend, DshBackend, Launch,
+                                  TurnResult)
 from openswarm.daemon import Daemon
 from openswarm.store import Swarm, addressed_to, mentions, wake_trigger
 
@@ -169,6 +170,44 @@ def test_backend_commands(tmp_path):
     assert dsh.argv[-3:] == ["--session-id", "session-1", "-"]
 
 
+def test_agy_backend(tmp_path, monkeypatch):
+    monkeypatch.setenv("GEMINI_HOME", str(tmp_path / "gem"))
+    monkeypatch.setenv("OPENSWARM_AGY_TOOLS", "tests,command(python3)")
+    server = {"command": sys.executable, "args": ["-m", "openswarm", "serve"], "env": {"OPENSWARM_DIR": "/d"}}
+    member = {"name": "w", "cwd": str(tmp_path), "model": "gemini-x", "session_ready": True, "session": "conv-1"}
+    launch = AgyBackend().launch(member, server, tmp_path)
+    assert not launch.prompt_on_stdin and f"--print={PROMPT_ARG}" in launch.argv
+    assert launch.argv[launch.argv.index("--conversation") + 1] == "conv-1"
+    allow = json.loads(launch.argv[launch.argv.index("--settings") + 1])["permissions"]["allow"]
+    assert "mcp(openswarm/*)" in allow and f"write_file({tmp_path})" in allow
+    assert "command(git commit)" in allow and "command(pytest)" in allow and "command(python3)" in allow
+    # the MCP entry is registered once, without swarm settings, and an existing one is kept
+    config = tmp_path / "gem" / "config" / "mcp_config.json"
+    entry = json.loads(config.read_text())["mcpServers"]["openswarm"]
+    assert entry == {"command": sys.executable, "args": ["-m", "openswarm", "serve"]}
+    config.write_text(json.dumps({"mcpServers": {"openswarm": {"command": sys.executable, "args": ["x"]},
+                                                 "other": {"command": "y"}}}))
+    AgyBackend().launch(member, server, tmp_path)
+    assert json.loads(config.read_text())["mcpServers"]["openswarm"]["args"] == ["x"]
+
+    out = "\n".join(json.dumps(e) for e in [
+        {"event": "init", "conversation_id": "c9", "init": {}},
+        {"event": "result", "result": {"conversation_id": "c9", "status": "SUCCESS", "response": "done"}}])
+    res = AgyBackend().parse(out, "", 0)
+    assert res.ok and res.session == "c9" and res.final == "done"
+    bad = AgyBackend().parse(out.replace("SUCCESS", "ERROR"), "", 0)
+    assert not bad.ok and bad.session == "c9"
+    # a refused command ends a headless agy turn silently: report it, with a hint
+    refused = "\n".join(json.dumps(e) for e in [
+        {"event": "step_update", "step_update": {"step_index": 2, "state": "ERROR", "step_type": "tool", "tool_info": {
+            "error": {"message": 'permission check failed for command "ls -la": user denied permission'}}}},
+        {"event": "result", "result": {"conversation_id": "c9", "status": "SUCCESS", "response": "",
+                                       "denied_actions": [{"action": "command"}]}}])
+    res = AgyBackend().parse(refused, "", 0)
+    assert not res.ok and 'command "ls -la"' in res.error and "OPENSWARM_AGY_TOOLS" in AgyBackend().hint(res.error)
+    assert "command(ls)" in AgyBackend.allowed("/w")
+
+
 def test_backend_parsers():
     ok = ClaudeBackend().parse('{"type":"result","is_error":false,"result":"hi","session_id":"x"}', "", 0)
     assert ok.ok and ok.session == "x"
@@ -246,7 +285,7 @@ def test_dsh_model_overlay_and_git_dir(tmp_path):
 
 
 def test_claude_tools_presets(monkeypatch):
-    from openswarm.backends import claude_safe_tools
+    from openswarm.harnesses.claude import safe_tools as claude_safe_tools
     monkeypatch.delenv("OPENSWARM_CLAUDE_TOOLS", raising=False)
     base = claude_safe_tools()
     assert "mcp__openswarm" in base and "Bash(git commit:*)" in base and "Bash(pytest:*)" not in base
@@ -293,10 +332,10 @@ def _fake_claude(path, version):
 
 
 def test_claude_picks_the_newest_binary(tmp_path, monkeypatch):
-    from openswarm import backends
+    from openswarm.harnesses import base
     old = _fake_claude(tmp_path / "old", "2.1.284")
     new = _fake_claude(tmp_path / "new", "2.1.331")
-    monkeypatch.setattr(backends, "_VERSION_CACHE", {})
+    monkeypatch.setattr(base, "_VERSION_CACHE", {})
     monkeypatch.delenv("OPENSWARM_CLAUDE_BIN", raising=False)
     monkeypatch.setattr(ClaudeBackend, "candidates", staticmethod(lambda: [old, new]))
     assert ClaudeBackend.executable() == new
@@ -318,3 +357,36 @@ def test_error_post_names_the_program(tmp_path):
     _run_until(daemon, lambda s: s["members"]["w"].get("turns") == 1 and not daemon.turns)
     text = swarm.messages(0)[-1]["text"]
     assert "Ran on:" in text and sys.executable in text and "turn started" in text
+
+
+def test_harness_details_stay_in_their_modules():
+    """Core modules know harnesses only through the Backend interface: no harness name,
+    flag or env var outside ``openswarm/harnesses/`` (``compat.py`` documents client quirks)."""
+    import re
+    from pathlib import Path
+
+    import openswarm
+    root = Path(openswarm.__file__).parent
+    core = [root / f"{m}.py" for m in ("daemon", "store", "web", "watch", "workspace", "cli", "server", "progress")]
+    core.append(root / "static" / "board.html")
+    pattern = re.compile(r"claude|codex|\bdsh\b|deepseek|\bagy\b|antigravity|gemini", re.I)
+    leaks = [f"{p.name}:{i}: {line.strip()}" for p in core
+             for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if pattern.search(line)]
+    assert not leaks, "harness-specific code outside openswarm/harnesses:\n" + "\n".join(leaks)
+
+
+def test_registry_and_harness_hooks(monkeypatch):
+    from openswarm.harnesses import BACKENDS, HARNESSES, default_backend, labels
+    assert set(BACKENDS) == {b.name for b in HARNESSES} and all(labels()[b.name] for b in HARNESSES)
+    for key in list(os.environ):
+        if key.startswith(("CLAUDECODE", "CODEX_", "OPENSWARM_BACKEND")):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("CODEX_HOME", "/x")
+    assert default_backend() == "codex", "the harness we run inside comes first"
+    monkeypatch.setenv("OPENSWARM_BACKEND", "agy")
+    assert default_backend() == "agy"
+    with pytest.raises(ValueError):
+        BACKENDS["dsh"].check_model("no-provider")
+    BACKENDS["claude"].check_model("anything")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-1")
+    assert BACKENDS["claude"].coordinator_session() == "s-1" and BACKENDS["codex"].coordinator_session() is None

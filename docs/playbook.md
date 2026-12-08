@@ -20,7 +20,8 @@ result of the step before it. Then one agent is cheaper and just as fast.
 |---|---|---|
 | A small library, 3 modules | 3 authors in worktrees, 1 reviewer, a shared channel | About 4 minutes, 12 posts. The reviewer caught a real bug (a doctest that expected single spaces when the code kept double spaces) and sent it back by name; the author fixed it. |
 | Unit conversions, 2 modules | 2 DeepSeek Harness authors in worktrees, 1 Claude Code reviewer | The reviewer passed one module and sent the other back with two specific fixes (a misnamed constant, a wrong comment); fixed in one more turn. |
-| Unit conversions, 2 modules, 3 harnesses | 1 Codex author, 1 DeepSeek Harness author, 1 Claude Code reviewer | 9 turns, no failures; both passed review and merged. See [harnesses.md](harnesses.md#a-mixed-swarm-that-worked). |
+| Unit conversions, 2 modules, 3 harnesses | 1 Codex author, 1 DeepSeek Harness author, 1 Claude Code reviewer | 9 turns, no failures; both passed review and merged. |
+| Unit conversions, 3 modules, 4 harnesses | 1 Codex, 1 DeepSeek Harness and 1 Antigravity CLI author, 1 Claude Code reviewer | All three passed review and merged. See [harnesses.md](harnesses.md#a-mixed-swarm-that-worked). |
 | A paper survey | 6 readers (`tasks`, one slice each), 1 verifier, 1 synthesizer | Readers worked in parallel; the synthesizer wrote the survey from their posts. |
 | A data-analysis project | 13 Claude Code workers (data, engines, strategies, a verifier, an advisor, a report writer) | 140 posts, 62 turns. Worked, but see the lesson on running code below. |
 
@@ -85,6 +86,8 @@ Before a swarm that runs code, decide what the workers may run:
 
 - Claude Code workers: add the commands to `OPENSWARM_CLAUDE_TOOLS`, for example
   `tests,Bash(python3:*)`, on the MCP server entry (then restart the harness).
+- Antigravity workers: add agy rules to `OPENSWARM_AGY_TOOLS`, for example
+  `tests,command(python3)`. A refused command ends an agy worker's turn at once.
 - Or use Codex or DeepSeek Harness workers: they run commands inside their own sandbox.
 - Or, in a throwaway checkout or container only, `OPENSWARM_WORKER_MODE=full`.
 

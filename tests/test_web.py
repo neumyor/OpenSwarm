@@ -70,6 +70,7 @@ def test_swarm_api(board, tmp_path):
     assert status == 200 and ctype.startswith("application/json")
     data = json.loads(body)
     assert data["state"]["id"] == swarm.id and data["state"]["head"] == 3
+    assert data["harnesses"]["claude"] == "Claude Code"
     assert len(data["state"]["members"]["parser"]["brief"]) == BRIEF_LIMIT
     assert [m["seq"] for m in data["messages"]] == [1, 2, 3]
     assert data["messages"][0]["mentions"] == ["all", "parser"]

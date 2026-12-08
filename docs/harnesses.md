@@ -14,27 +14,34 @@ way. For installing OpenSwarm into the coordinator's harness, see [INSTALL.md](.
 | Claude Code | `claude` | Claude Code 2.1.304–2.1.331, models `sonnet`, `haiku`, account default | ✅ Tested end to end |
 | Codex | `codex` | Codex CLI 0.167 (bundled with the ChatGPT app), a DeepSeek model through a custom provider | ✅ Tested end to end |
 | DeepSeek Harness | `dsh` | dsh 0.2.2, `llmpro-anthropic/deepseek-v4.1-flash-mb` | ✅ Tested end to end |
-| Antigravity CLI | – | `agy` 1.5.18 | ❌ Not supported yet (see below) |
+| Antigravity CLI | `agy` | agy 1.5.18, its default Gemini model | ✅ Tested: edits, commits, swarm tools, resume (see below) |
 
 All tests ran on macOS. Windows code paths exist but have never been run.
 
 ### A mixed swarm that worked
 
-One swarm, three harnesses, every turn successful (December 2026):
+One swarm, four harnesses (December 2026):
 
 - `weights`: a **Codex** author in its own git worktree, wrote one module and committed.
-- `volumes`: a **DeepSeek Harness** author in its own git worktree, wrote another
-  module, then took the reviewer's suggestion and committed a follow-up.
-- `reviewer`: a **Claude Code** reviewer on `sonnet`, read both commits with
+- `volumes`: a **DeepSeek Harness** author in its own git worktree, wrote another.
+- `lengths`: an **Antigravity CLI** author in its own git worktree, wrote a third. Its
+  first turn ended at once when a harmless `ls` was refused (see
+  [Antigravity CLI](#antigravity-cli)); after read-only commands were allowed it
+  finished the module in one more turn.
+- `reviewer`: a **Claude Code** reviewer on `sonnet`, read each commit with
   `git -C <workspace> show <sha>`, checked the conversion factors, ran the doctests and
-  approved both.
-- The coordinator merged both branches; the doctests passed on `main`.
+  approved all three.
+- The coordinator merged the three branches; the doctests passed on `main`.
+
+An earlier run with the first three harnesses (Codex, DeepSeek Harness, Claude Code)
+went through 9 turns without a failure, including one round of review feedback.
 
 The briefs are in [playbook.md](playbook.md#briefs-that-worked).
 
 ```text
 swarm{action:"add", title:"unitkit", name:"weights", backend:"codex", workspace:"worktree", brief:"..."}
 swarm{action:"add", name:"volumes", backend:"dsh", model:"llmpro-anthropic/deepseek-v4.1-flash-mb", workspace:"worktree", brief:"..."}
+swarm{action:"add", name:"lengths", backend:"agy", workspace:"worktree", brief:"..."}
 swarm{action:"add", name:"reviewer", backend:"claude", model:"sonnet", brief:"..."}
 ```
 
@@ -130,28 +137,63 @@ environment the swarm's daemon was started in.
 
 **Fork:** not supported (headless dsh refuses forked sessions).
 
-## Antigravity CLI (not supported yet)
+## Antigravity CLI
 
-What is known from `agy` 1.5.18, for whoever adds the backend:
+**How it runs:** `agy --print=<prompt> --output-format stream-json`, resumed with
+`--conversation <id>`. agy takes the prompt only as an argument (not on stdin), so the
+daemon puts it on the command line.
 
-- Headless: `agy -p "<prompt>" --output-format stream-json` (also `json`, `text`).
-- Resume: `--conversation <id>` (or `-c` for the most recent).
-- Permissions: `--mode accept-edits|auto|plan`, `--dangerously-skip-permissions`,
-  `--sandbox`; `--add-dir` for more directories; `--model` (`agy models` lists them).
-- MCP servers live in one global file, `~/.gemini/config/mcp_config.json`
-  (`agy mcp add <name> <command> [args]`). There is no per-run MCP flag, so a backend
-  would register `openswarm serve` there once and rely on each worker process passing
-  `OPENSWARM_DIR` and `OPENSWARM_MEMBER` through its environment (the daemon already
-  sets them). That stdio MCP servers inherit `agy`'s environment is not yet verified.
-- Not tested: the stream-json event shapes, and a full turn (the model on the tested
-  account was unavailable at the time).
+**Which binary:** `$OPENSWARM_AGY_BIN` if set, else `agy` on PATH.
+
+**Model:** the CLI's default, unless the worker has a `model` (`--model`; `agy models`
+lists them).
+
+**MCP server:** agy has no per-run MCP option; it reads one global file,
+`~/.gemini/config/mcp_config.json`. Every agy worker uses the same `openswarm` entry
+there: OpenSwarm starts each worker's `agy` with the worker's identity
+(`OPENSWARM_DIR`, `OPENSWARM_MEMBER`) in its environment, agy passes its environment to
+the MCP servers it starts (merged with the entry's own `env`), and the server binds to
+that worker. If the entry is missing when the first agy worker starts, OpenSwarm adds
+it; an existing entry is left alone. The same entry makes agy a coordinator when no
+worker identity is set (see [INSTALL.md](../INSTALL.md#antigravity-cli-agy)).
+
+**Permissions (safe mode, the default):** a headless agy denies every tool that would
+ask, and `--mode accept-edits` does not apply in print mode. OpenSwarm passes allow
+rules with `--settings`:
+
+- `mcp(openswarm/*)` for the swarm tools;
+- `write_file(<the worker's folder>)` so it can edit its own files;
+- `command(git …)` for the same git commands Claude workers get;
+- read-only commands (`ls`, `cat`, `grep`, `head`, …);
+- `OPENSWARM_AGY_TOOLS`: more rules, comma-separated, such as `command(python3)`;
+  `tests` adds the common test and build commands.
+
+agy checks each part of a chained command (`ls && cat x || true`) on its own.
+
+**Problems found on the first live runs, now handled by OpenSwarm:**
+
+1. *Every swarm tool call failed* with "Invalid request parameters". agy sends tool
+   arguments as a JSON string (`"arguments": "{\"since\": 0}"`) instead of an
+   object, which the MCP library rejects. The `openswarm` server now accepts both.
+2. *A refused tool ends the turn in silence.* When a headless agy is refused a command,
+   it stops the whole turn without replying or posting, and the swarm goes quiet. In a
+   test, one worker's first command (`ls -la && ls -la conv/`) was refused and it did
+   nothing else. OpenSwarm now allows read-only commands, and reports a turn that was
+   refused and ended empty as `[error] … agy was not allowed to run command "…"`,
+   with a hint about `OPENSWARM_AGY_TOOLS`.
+3. *Edits were refused* until the worker's folder got a `write_file(...)` rule.
+
+**Full mode:** `--dangerously-skip-permissions`.
+
+**Fork:** not supported (agy cannot fork a conversation).
 
 ## Adding a harness
 
-A backend is a class in [`backends.py`](../src/openswarm/backends.py) with `launch()`
-(the command line) and `parse()` (the outcome). To show its steps on the board, teach
-`parse_turn()` in [`progress.py`](../src/openswarm/progress.py) its event shapes.
-[ARCHITECTURE.md](ARCHITECTURE.md#add-a-worker-engine) walks through one. Things worth
+Each harness is one module in [`src/openswarm/harnesses/`](../src/openswarm/harnesses/)
+(`claude.py`, `codex.py`, `dsh.py`, `agy.py`): the command line (`launch`), the outcome
+(`parse`), the progress steps (`read_event`) and every quirk listed on this page live
+there, and nowhere else. [ARCHITECTURE.md](ARCHITECTURE.md#add-a-worker-engine) lists
+the interface and walks through a new one. Things worth
 checking, from the harnesses above:
 
 - Can the CLI resume a session by id, from a fresh process?

@@ -5,7 +5,8 @@ import subprocess
 import pytest
 
 import openswarm.server as server_mod
-from openswarm.backends import BACKENDS
+from openswarm import compat
+from openswarm.harnesses import BACKENDS
 from openswarm.store import Swarm, addressed_to, visible, wake_trigger
 
 
@@ -147,3 +148,13 @@ def test_first_add_needs_a_title(env):
     assert Swarm.find(out["swarm_id"]).read_state()["title"] == "trend survey"
     call(coord, "swarm", action="add", name="v", brief="y", title="renamed")
     assert Swarm.find(out["swarm_id"]).read_state()["title"] == "renamed"
+
+
+def test_string_arguments_are_accepted():
+    line = json.dumps({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                       "params": {"name": "read_board", "arguments": "{\"since\": 0}"}})
+    fixed = json.loads(compat.lenient_line(line))
+    assert fixed["params"]["arguments"] == {"since": 0}
+    same = json.dumps({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "x", "arguments": {"a": 1}}})
+    assert compat.lenient_line(same) == same
+    assert compat.lenient_line("not json") == "not json"

@@ -1,24 +1,22 @@
 """What a worker did inside its turns, read from the turn logs.
 
 Every turn writes ``logs/<name>.<turn>.prompt`` and the CLI's event stream to
-``logs/<name>.<turn>.out`` while it runs. This module turns those streams into
-plain steps (read a file, ran a command, posted to the board, said something)
-for the live board. It understands the three worker CLIs by the shape of
-their events, so it needs no backend name:
-
-- Claude Code ``--output-format stream-json``: ``assistant`` / ``user`` / ``result``
-  (older turns written with ``--output-format json`` hold only the ``result``)
-- DeepSeek Harness ``--json``: ``tool_call`` / ``tool_result`` / ``text`` / ``final``
-- Codex ``exec --json``: ``item.started`` / ``item.completed`` / ``turn.completed``
+``logs/<name>.<turn>.out`` while it runs. This module turns those streams into plain
+steps (read a file, ran a command, posted to the board, said something) for the live
+board. The events themselves are read by each harness (``Backend.read_event`` in
+``openswarm.harnesses``) into a ``Steps`` record; this module owns the step model, the
+labels and the turn summaries.
 """
 
 from __future__ import annotations
 
-import json
 import os
 import re
 from pathlib import Path
 from typing import Any
+
+from .harnesses import BACKENDS, HARNESSES, Backend
+from .harnesses.base import json_lines
 
 TEXT_LIMIT = 4000
 LABEL_LIMIT = 160
@@ -26,6 +24,8 @@ STEP_LIMIT = 400
 _CACHE: dict[str, tuple[int, int, dict[str, Any]]] = {}
 _CACHE_MAX = 256
 
+# Tool names, in the spellings most CLIs share, as a few plain kinds. A harness adds its
+# own names in ``Backend.tool_kinds``.
 _KINDS = {
     "read": "read", "notebookread": "read", "view": "read", "cat": "read",
     "edit": "edit", "multiedit": "edit", "notebookedit": "edit", "apply_patch": "edit", "patch": "edit",
@@ -48,7 +48,7 @@ def _clip(value: Any, limit: int = TEXT_LIMIT) -> str:
     return text if len(text) <= limit else text[:limit] + "…"
 
 
-def tool_kind(tool: str) -> str:
+def tool_kind(tool: str, extra: dict[str, str] | None = None) -> str:
     """A tool name in any CLI's spelling, as one of a few plain kinds."""
     name = tool.lower()
     for suffix, kind in (("post_message", "post"), ("read_board", "board"), ("swarm_wait", "wait")):
@@ -56,7 +56,8 @@ def tool_kind(tool: str) -> str:
             return kind
     if name.endswith(("__swarm", "_swarm", ".swarm")) and "openswarm" in name:
         return "team"
-    return _KINDS.get(re.split(r"__|\.|/", name)[-1], "tool")
+    last = re.split(r"__|\.|/", name)[-1]
+    return (extra or {}).get(last) or _KINDS.get(last, "tool")
 
 
 def _roots(cwd: str) -> list[str]:
@@ -124,131 +125,106 @@ def _content_text(content: Any) -> str:
     return "" if content is None else str(content)
 
 
-def parse_turn(text: str, cwd: str = "") -> dict[str, Any]:
-    """Steps from one turn's event stream (complete lines only; a running turn is fine).
+class Steps:
+    """The steps of one turn, as a harness reads them from its event stream.
 
-    Returns ``{"steps": [...], "done": bool, "error": str, "stats": {...}}``. A step is
-    ``{"kind", "tool", "label", "status"}`` for a tool call (status ``running`` /
-    ``done`` / ``failed``) or ``{"kind": "text" | "think", "text"}`` for words.
+    A step is ``{"kind", "tool", "label", "status"}`` for a tool call (status
+    ``running`` / ``done`` / ``failed``) or ``{"kind": "text" | "think", "text"}`` for words.
     """
-    steps: list[dict[str, Any]] = []
-    calls: dict[str, dict[str, Any]] = {}
-    out: dict[str, Any] = {"done": False, "error": "", "stats": {}}
 
-    def tool(call_id: Any, name: str, inp: Any) -> None:
-        kind = tool_kind(name or "")
-        step = {"kind": kind, "tool": name, "label": _label(kind, inp, cwd), "status": "running"}
-        steps.append(step)
+    def __init__(self, cwd: str = "", kinds: dict[str, str] | None = None):
+        self.cwd = cwd
+        self.kinds = kinds or {}
+        self.steps: list[dict[str, Any]] = []
+        self.calls: dict[str, dict[str, Any]] = {}
+        self.pieces: dict[str, tuple[dict[str, Any], str]] = {}
+        self.done = False
+        self.error = ""
+        self.stats: dict[str, Any] = {}
+
+    def tool(self, call_id: Any, name: str, inp: Any) -> None:
+        """A tool call started."""
+        kind = tool_kind(name or "", self.kinds)
+        step = {"kind": kind, "tool": name, "label": _label(kind, inp, self.cwd), "status": "running"}
+        self.steps.append(step)
         if call_id:
-            calls[str(call_id)] = step
+            self.calls[str(call_id)] = step
 
-    def close(call_id: Any, failed: bool, result: Any = None) -> None:
-        step = calls.get(str(call_id))
+    def has(self, call_id: Any) -> bool:
+        return str(call_id) in self.calls
+
+    def relabel(self, call_id: Any, inp: Any) -> None:
+        """Label a call whose first event had no arguments yet."""
+        step = self.calls.get(str(call_id))
+        if step is not None and not step["label"]:
+            step["label"] = _label(step["kind"], inp, self.cwd)
+
+    def close(self, call_id: Any, failed: bool, result: Any = None) -> None:
+        """A tool call finished."""
+        step = self.calls.get(str(call_id))
         if step is None:
             return
         step["status"] = "failed" if failed else "done"
         if failed and result:
             step["error"] = _short(_content_text(result), 300)
 
-    def words(kind: str, value: Any) -> None:
+    def words(self, kind: str, value: Any) -> None:
+        """Something the agent said (``text``) or thought (``think``)."""
         value = str(value or "").strip()
         if value:
-            steps.append({"kind": kind, "text": _clip(value)})
+            self.steps.append({"kind": kind, "text": _clip(value)})
 
-    for line in text.splitlines():
-        line = line.strip()
-        if not line.startswith("{"):
-            continue
-        try:
-            event = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(event, dict):
-            continue
-        kind = event.get("type")
+    def stream_text(self, key: str, piece: Any) -> None:
+        """One piece of a reply that arrives in pieces; all pieces of ``key`` make one step."""
+        step, text = self.pieces.get(key) or ({"kind": "text", "text": ""}, "")
+        if key not in self.pieces:
+            self.steps.append(step)
+        text += str(piece)
+        step["text"] = _clip(text)
+        self.pieces[key] = (step, text)
 
-        # Claude Code
-        if kind == "assistant":
-            for block in (event.get("message") or {}).get("content") or []:
-                if not isinstance(block, dict):
-                    continue
-                if block.get("type") == "tool_use":
-                    tool(block.get("id"), block.get("name", ""), block.get("input"))
-                elif block.get("type") == "text":
-                    words("text", block.get("text"))
-                elif block.get("type") == "thinking":
-                    words("think", block.get("thinking"))
-        elif kind == "user":
-            content = (event.get("message") or {}).get("content")
-            for block in content if isinstance(content, list) else []:
-                if isinstance(block, dict) and block.get("type") == "tool_result":
-                    close(block.get("tool_use_id"), bool(block.get("is_error")), block.get("content"))
-        elif kind == "result":
-            out["done"] = True
-            if event.get("is_error"):
-                out["error"] = _short(event.get("result") or event.get("subtype") or "error", 600)
-            elif not steps:
-                words("text", event.get("result"))  # a turn logged with --output-format json
-            for key in ("duration_ms", "total_cost_usd", "num_turns"):
-                if event.get(key) is not None:
-                    out["stats"][key] = event[key]
+    def fail(self, error: Any) -> None:
+        """The CLI reported an error (the turn may still go on)."""
+        self.error = _short(error, 600)
 
-        # DeepSeek Harness
-        elif kind == "tool_call":
-            tool(event.get("callId"), event.get("tool", ""), event.get("input"))
-        elif kind == "tool_result":
-            close(event.get("callId"), event.get("status") not in (None, "completed", "success", "ok"), event.get("result"))
-        elif kind == "text":
-            words("text", event.get("text"))
-        elif kind in ("reasoning", "thinking"):
-            words("think", event.get("text"))
-        elif kind == "final":
-            out["done"] = True
-            reason = event.get("reason")
-            if isinstance(reason, dict) and reason.get("kind") not in (None, "completed"):
-                out["error"] = _short(((reason.get("error") or {}).get("message")) or f"turn ended: {reason.get('kind')}", 600)
-        elif kind == "error":
-            out["error"] = _short(event.get("message") or "error", 600)
+    def finish(self, error: Any = None, final: Any = None, stats: dict[str, Any] | None = None) -> None:
+        """The turn ended: with ``error``, or with the ``final`` reply (shown when no step
+        was recorded, as for turns logged before steps were streamed)."""
+        self.done = True
+        if error:
+            self.error = _short(error, 600)
+        elif not self.steps:
+            self.words("text", final)
+        if stats:
+            self.stats.update(stats)
 
-        # Codex
-        elif kind in ("item.started", "item.updated", "item.completed"):
-            item = event.get("item") or {}
-            itype, iid, finished = item.get("type"), item.get("id"), kind == "item.completed"
-            if itype == "agent_message":
-                if finished:
-                    words("text", item.get("text"))
-            elif itype == "reasoning":
-                if finished:
-                    words("think", item.get("text"))
-            elif itype in ("command_execution", "file_change", "mcp_tool_call", "web_search", "todo_list"):
-                if str(iid) not in calls:
-                    if itype == "command_execution":
-                        tool(iid, "shell", {"command": item.get("command", "")})
-                    elif itype == "file_change":
-                        paths = [c.get("path", "") for c in item.get("changes") or [] if isinstance(c, dict)]
-                        tool(iid, "apply_patch", {"path": ",".join(p for p in paths if p)})
-                    elif itype == "mcp_tool_call":
-                        tool(iid, f"mcp__{item.get('server', '')}__{item.get('tool', '')}", item.get("arguments") or {})
-                    elif itype == "web_search":
-                        tool(iid, "web_search", {"query": item.get("query", "")})
-                    else:
-                        tool(iid, "update_plan", {})
-                if finished:
-                    close(iid, item.get("status") == "failed" or item.get("exit_code") not in (None, 0),
-                          item.get("aggregated_output") or (item.get("error") or {}).get("message"))
-        elif kind == "turn.completed":
-            out["done"] = True
-        elif kind == "turn.failed":
-            out["done"] = True
-            out["error"] = _short((event.get("error") or {}).get("message") or "turn failed", 600)
-
-    out["total"] = len(steps)
-    out["actions"] = sum(1 for s in steps if "tool" in s)
-    out["steps"] = steps[-STEP_LIMIT:]
-    return out
+    def result(self) -> dict[str, Any]:
+        steps = [s for s in self.steps if s.get("kind") != "text" or s.get("text")]
+        return {"done": self.done, "error": self.error, "stats": self.stats, "total": len(steps),
+                "actions": sum(1 for s in steps if "tool" in s), "steps": steps[-STEP_LIMIT:]}
 
 
-def _parse_file(path: Path, cwd: str) -> dict[str, Any]:
+def parse_turn(text: str, cwd: str = "", backend: str | None = None) -> dict[str, Any]:
+    """Steps from one turn's event stream (complete lines only; a running turn is fine).
+
+    ``backend`` names the harness that wrote it; without one, every harness gets to read
+    each event (their event shapes do not overlap).
+
+    Returns ``{"steps": [...], "done", "error", "stats", "total", "actions"}``.
+    """
+    readers: list[Backend] = [BACKENDS[backend]] if backend in BACKENDS else list(HARNESSES)
+    kinds: dict[str, str] = {}
+    for be in readers:
+        kinds.update(be.tool_kinds)
+    steps = Steps(cwd, kinds)
+    for event in json_lines(text):
+        for be in readers:
+            if be.read_event(event, steps):
+                break
+    return steps.result()
+
+
+def _parse_file(path: Path, cwd: str, backend: str | None = None) -> dict[str, Any]:
     try:
         st = path.stat()
     except OSError:
@@ -258,7 +234,7 @@ def _parse_file(path: Path, cwd: str) -> dict[str, Any]:
         return hit[2]
     text = path.read_text(encoding="utf-8", errors="replace")
     end = text.rfind("\n")
-    result = parse_turn(text[: end + 1] if end >= 0 else "", cwd)  # skip a line still being written
+    result = parse_turn(text[: end + 1] if end >= 0 else "", cwd, backend)  # skip a line still being written
     if len(_CACHE) >= _CACHE_MAX:
         _CACHE.pop(next(iter(_CACHE)))
     _CACHE[str(path)] = (st.st_mtime_ns, st.st_size, result)
@@ -300,7 +276,7 @@ def turn_summary(logs: Path, name: str, n: int, member: dict[str, Any], with_ste
         info["started"] = prompt.stat().st_mtime
     except OSError:
         info["started"] = None
-    parsed = _parse_file(out_path, _cwds(logs, member))
+    parsed = _parse_file(out_path, _cwds(logs, member), member.get("backend"))
     if not running:
         try:
             info["ended"] = max(out_path.stat().st_mtime, err_path.stat().st_mtime)
@@ -341,7 +317,7 @@ def current_activity(logs: Path, name: str, member: dict[str, Any]) -> dict[str,
     if member.get("state") != "working":
         return None
     n = int(member.get("turns") or 0) + 1
-    parsed = _parse_file(logs / f"{name}.{n:03d}.out", _cwds(logs, member))
+    parsed = _parse_file(logs / f"{name}.{n:03d}.out", _cwds(logs, member), member.get("backend"))
     last = parsed["steps"][-1] if parsed["steps"] else None
     if last and last.get("text"):
         last = {"kind": last["kind"], "text": _short(last["text"], 140)}

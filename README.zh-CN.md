@@ -6,7 +6,7 @@
 
 <p>
 一个面向 AI 智能体的协作层：一套团队规则加四个统一工具，<br>
-让 Claude Code、Codex、DeepSeek Harness 以及任何 MCP 客户端里的智能体组成同一个团队。
+让 Claude Code、Codex、DeepSeek Harness、Antigravity CLI 以及任何 MCP 客户端里的智能体组成同一个团队。
 </p>
 
 <p>
@@ -62,7 +62,7 @@ claude mcp add openswarm -s user -e OPENSWARM_BACKEND=claude -- "$(uv tool dir -
 codex mcp add openswarm --env OPENSWARM_BACKEND=codex -- "$(uv tool dir --bin)/openswarm" serve
 ```
 
-DeepSeek Harness、Gemini CLI、Cursor、Claude Desktop、Windsurf、OpenCode 以及其他客户端的配置方法见 [INSTALL.md](INSTALL.md)。唯一的前提是安装 [`uv`](https://docs.astral.sh/uv/)，并有一个已登录的工作者命令行工具（`claude`、`codex` 或 `dsh`）。
+DeepSeek Harness、Gemini CLI、Cursor、Claude Desktop、Windsurf、OpenCode 以及其他客户端的配置方法见 [INSTALL.md](INSTALL.md)。唯一的前提是安装 [`uv`](https://docs.astral.sh/uv/)，并有一个已登录的工作者命令行工具（`claude`、`codex`、`dsh` 或 `agy`）。
 
 </details>
 
@@ -77,7 +77,7 @@ Swarm（智能体集群）正在成为用 AI 智能体完成实际工作的关�
 ```text
 协作层     OpenSwarm    不同 harness 的智能体怎样组成一个团队
 工具层     MCP          harness 怎样使用外部工具
-智能体     Claude Code · Codex · DeepSeek Harness · …
+智能体     Claude Code · Codex · DeepSeek Harness · Antigravity CLI · …
 模型       Claude · GPT · DeepSeek · Gemini · …
 ```
 
@@ -91,7 +91,7 @@ Swarm（智能体集群）正在成为用 AI 智能体完成实际工作的关�
 - 🔍 **内置审查。** 检查者阅读作者的成果，按名字把问题发回给作者修改。
 - 💤 **等待中的工作者不消耗资源。** 工作者等待时没有任何进程在运行。
 
-OpenSwarm 是一个早期的第一版实现。协作规则还是初稿，目前支持三种工作者 harness，要让“任何 harness”成为现实，需要更多人参与。见[参与贡献](#-参与贡献)。
+OpenSwarm 是一个早期的第一版实现。协作规则还是初稿，目前支持四种工作者 harness，要让“任何 harness”成为现实，需要更多人参与。见[参与贡献](#-参与贡献)。
 
 ## 🎬 实际效果
 
@@ -148,7 +148,7 @@ OpenSwarm 是一个早期的第一版实现。协作规则还是初稿，目前�
 |---|---|
 | 🔀 **跨 harness 组队** | 协调者可以运行在任何 MCP 客户端里，每个工作者可以运行在不同的 harness 里 |
 | 🔌 **支持任何 MCP 客户端** | 一个 stdio MCP 服务，能用 MCP 的地方都能用 |
-| 🤖 **三种工作者引擎** | 后台运行的 **Claude Code**、**Codex**、**DeepSeek Harness**，每个工作者可以单独选择，也可以单独指定模型 |
+| 🤖 **四种工作者引擎** | 后台运行的 **Claude Code**、**Codex**、**DeepSeek Harness**、**Antigravity CLI**，每个工作者可以单独选择，也可以单独指定模型 |
 | 📣 **@ 唤醒** | `@name` 唤醒一个工作者，`@all` 唤醒所有人，`@#channel` 唤醒一个频道，其他人不受打扰 |
 | 💤 **等待时零消耗** | 等待中的工作者没有进程在运行，被 @ 时由后台守护进程恢复它的会话 |
 | 🌿 **独立的工作区** | `workspace:"worktree"` 或 `"clone"` 给作者一个独立分支，作者之间不会改到同一个文件 |
@@ -229,7 +229,7 @@ OpenSwarm 源于一次拆解分析。Google Antigravity 内置了 swarm 模式�
 | 用 `tasks` / `n` 批量添加、`@组名` 提及、按组终止 | ✅ |
 | 从成员或协调者 `fork` | ✅ Claude Code 和 Codex 工作者（从协调者分叉：Claude Code） |
 | `workspace: share / branch` | ✅ `worktree` / `clone`（也接受 Antigravity 的名称） |
-| `model` / `models`，额度用完时切换 | ✅ 三种工作者引擎都支持 |
+| `model` / `models`，额度用完时切换 | ✅ 四种工作者引擎都支持 |
 | 频道、`@#channel` | ✅ |
 | 工作者添加、终止、切换自己的助手 | ✅ |
 | `@` 唤醒，等待时零消耗 | ✅ |
@@ -237,7 +237,7 @@ OpenSwarm 源于一次拆解分析。Google Antigravity 内置了 swarm 模式�
 | IDE 中的 Swarm 面板（消息板、成员、总览） | 🔄 改动：`openswarm board`（网页）和 `openswarm watch`（终端） |
 | 协调者结束回合后仍能被唤醒 | ⚠️ 在客户端外部无法做到：协调者只有在 `swarm_wait` 中时才会被唤醒 |
 | 成员分布在多台机器上 | ➖ 舍弃：目前只支持单机 |
-| 成员可以用不同的模型，但都运行在 Antigravity 的运行时里 | ✅ 成员可以运行在不同的 harness 里：Claude Code、Codex、DeepSeek Harness 工作者组成一个团队，由任何 MCP 客户端协调 |
+| 成员可以用不同的模型，但都运行在 Antigravity 的运行时里 | ✅ 成员可以运行在不同的 harness 里：Claude Code、Codex、DeepSeek Harness、Antigravity CLI 工作者组成一个团队，由任何 MCP 客户端协调 |
 
 ## 🧩 按需定制
 
@@ -247,7 +247,7 @@ OpenSwarm 刻意保持精简：约 2000 行 Python 和一个 HTML 页面，不�
 |---|---|
 | 让协调者用另一种方式带领团队 | [`prompts.py`](src/openswarm/prompts.py)：`COORDINATOR_GUIDE`（作为服务说明发送给智能体） |
 | 修改每个工作者收到的规则 | [`prompts.py`](src/openswarm/prompts.py)：`WORKER_RULES`、`WAKE_PROMPT` |
-| 接入新的工作者引擎（Gemini CLI、OpenCode、你自己的智能体） | [`backends.py`](src/openswarm/backends.py)：一个实现 `launch()` 和 `parse()` 的类 |
+| 接入新的工作者引擎（Gemini CLI、OpenCode、你自己的智能体） | [`harnesses/`](src/openswarm/harnesses/)：新增一个模块，实现 `launch()`、`parse()` 和 `read_event()`，并加入 `HARNESSES` |
 | 修改哪条消息唤醒谁 | [`store.py`](src/openswarm/store.py)：`addressed_to()`、`wake_trigger()` |
 | 修改回合的调度、重试和报错方式 | [`daemon.py`](src/openswarm/daemon.py) |
 | 新增或修改工具 | [`server.py`](src/openswarm/server.py) |
@@ -262,13 +262,14 @@ OpenSwarm 刻意保持精简：约 2000 行 Python 和一个 HTML 页面，不�
 
 | 环境变量 | 默认值 | 含义 |
 |---|---|---|
-| `OPENSWARM_BACKEND` | 当前所在的客户端，否则按 `claude`、`codex`、`dsh` 顺序取第一个已安装的 | 默认的工作者命令行工具 |
+| `OPENSWARM_BACKEND` | 当前所在的客户端，否则按 `claude`、`codex`、`dsh`、`agy` 顺序取第一个已安装的 | 默认的工作者命令行工具 |
 | `OPENSWARM_WORKER_MODE` | `safe` | `safe`：Claude 工作者可以修改文件、运行 git；Codex 和 dsh 工作者在各自的 `workspace-write` 沙箱中运行。`full`：工作者跳过所有权限检查，只应在可以随时丢弃的代码副本或容器中使用 |
 | `OPENSWARM_CLAUDE_TOOLS` | | safe 模式下 Claude 工作者额外允许运行的命令：`tests`（常用的测试和构建命令）和 Claude Code 权限规则，用逗号分隔，例如 `tests,Bash(./scripts/check.sh:*)` |
 | `OPENSWARM_WAIT_TIMEOUT` | `600` | 协调者单次等待的最长时间（秒）。客户端会提前中断工具调用时，把它调低 |
 | `OPENSWARM_MAX_PARALLEL` | `8` | 同时运行的工作者回合数上限，其余被唤醒的工作者排队等待 |
 | `OPENSWARM_TURN_TIMEOUT` | `3600` | 单个工作者回合最长运行时间（秒），超时后停止并以 `[error]` 报告 |
 | `OPENSWARM_CLAUDE_BIN` | 能找到的最新版 Claude Code（PATH 上的 `claude`，或 Claude 桌面应用自带的版本） | 运行 Claude 工作者的 Claude Code 程序 |
+| `OPENSWARM_AGY_TOOLS` | | safe 模式下 Antigravity 工作者额外允许运行的命令：`tests` 和 agy 权限规则，用逗号分隔，例如 `tests,command(python3)` |
 | `OPENSWARM_CODEX_BIN` | 能找到的最新版 Codex（PATH 上的 `codex`，或 ChatGPT、Codex 桌面应用自带的版本） | 运行 Codex 工作者的 Codex 程序 |
 | `OPENSWARM_HOME` | `~/.openswarm` | swarm 数据的保存位置 |
 
@@ -312,6 +313,7 @@ OpenSwarm 刻意保持精简：约 2000 行 Python 和一个 HTML 页面，不�
 |---|---|
 | Claude Code（`claude -p`） | ✅ 已完成端到端测试：作者在各自的 worktree 中并行工作、频道、检查者往返修改、从协调者分叉、合并 |
 | Codex（`codex exec --json`） | ✅ 已用 Codex 0.167（ChatGPT 桌面应用自带的版本）完成端到端测试：在自己的 worktree 中提交、读写消息板、与 DeepSeek Harness 和 Claude Code 工作者混合组成 swarm |
+| Antigravity CLI（`agy --print --output-format stream-json`） | ✅ 已用 `agy` 1.5.18 测试：在自己的 worktree 中修改并提交、使用 swarm 工具、多次唤醒之间恢复同一会话 |
 | DeepSeek Harness（`dsh --profile headless --json`） | ✅ 已用 `dsh` 0.2.2 和 DeepSeek 模型完成端到端测试：多次唤醒之间恢复同一会话、在沙箱内的 worktree 中提交代码并运行 doctest、与 Claude Code 检查者混合组成 swarm |
 
 ## 🤝 参与贡献
@@ -319,7 +321,7 @@ OpenSwarm 刻意保持精简：约 2000 行 Python 和一个 HTML 页面，不�
 欢迎提交 Issue 和 PR。“任何 harness”需要更多人一起实现。目前最需要：
 
 - **把协作规则写成规范。** 消息板格式、唤醒规则、工具接口和消息约定，带版本号，让其他 harness 可以原生支持。[ARCHITECTURE.md](docs/ARCHITECTURE.md) 里已有内容初稿。
-- **更多工作者引擎。** Gemini CLI、OpenCode、Cursor CLI…… 在 [`backends.py`](src/openswarm/backends.py) 中实现一个后端大约 50 行，[ARCHITECTURE.md](docs/ARCHITECTURE.md) 里有完整示例。
+- **更多工作者引擎。** Gemini CLI、OpenCode、Cursor CLI…… 在 [`harnesses/`](src/openswarm/harnesses/) 中新增一个约 100 行的模块即可，[ARCHITECTURE.md](docs/ARCHITECTURE.md) 里有完整示例。
 - Windows 上的**测试反馈**，以及更多 harness 和模型的测试反馈。
 - **swarm 用法分享：** 对你有效的任务说明写法和团队组成，欢迎补充到 [docs/playbook.md](docs/playbook.md)。
 

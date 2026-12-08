@@ -1,7 +1,7 @@
 import json
 
 from openswarm import progress
-from openswarm.backends import BACKENDS
+from openswarm.harnesses import BACKENDS
 from openswarm.store import Swarm
 
 
@@ -101,3 +101,34 @@ def test_paths_in_commands_are_shortened():
         {"type": "tool_call", "callId": "c", "tool": "bash",
          "input": {"command": "git -C /s/x/workspaces/temps show abc && cat /w/src/a.py"}}), "/w:/s/x")
     assert r["steps"][0]["label"] == "git -C workspaces/temps show abc && cat src/a.py"
+
+
+def test_agy_stream():
+    def su(i, state, stype, **kw):
+        return {"event": "step_update", "step_update": dict(step_index=i, state=state, step_type=stype, **kw)}
+    r = progress.parse_turn(lines(
+        {"event": "init", "conversation_id": "c", "init": {}},
+        su(1, "ACTIVE", "tool", tool_name="run_command", tool_info={"parameters": {"CommandLine": "pytest -q"}}),
+        su(1, "DONE", "tool", tool_name="run_command", tool_info={"parameters": {"CommandLine": "pytest -q"}}),
+        su(2, "ERROR", "tool", tool_name="edit_file",
+           tool_info={"parameters": {"TargetFile": "/w/a.py"}, "error": {"message": "denied"}}),
+        su(3, "DONE", "tool", tool_name="call_mcp_tool", tool_info={"parameters": {
+            "ServerName": "openswarm", "ToolName": "post_message", "Arguments": "{\"text\": \"@coordinator [done] ok\"}"}}),
+        su(4, "ACTIVE", "agent_response", text_delta="All "),
+        su(4, "DONE", "agent_response", text_delta="done.\n"),
+        {"event": "result", "result": {"status": "SUCCESS", "response": "All done.", "duration_seconds": 2.5}},
+    ), "/w")
+    assert r["done"] and not r["error"] and r["actions"] == 3 and r["stats"]["duration_ms"] == 2500
+    assert [(s["kind"], s.get("label"), s.get("status")) for s in r["steps"][:3]] == [
+        ("run", "pytest -q", "done"), ("edit", "a.py", "failed"), ("post", "@coordinator [done] ok", "done")]
+    assert r["steps"][1]["error"] == "denied" and r["steps"][3] == {"kind": "text", "text": "All done."}
+
+
+def test_agy_truncated_arguments():
+    def su(i, state, args):
+        return {"event": "step_update", "step_update": {"step_index": i, "state": state, "step_type": "tool",
+                "tool_name": "call_mcp_tool", "tool_info": {"parameters": {
+                    "ServerName": "openswarm", "ToolName": "post_message", "Arguments": args}}}}
+    cut = '{"text": "@reviewer please review\\n\\nsha abc\\…'
+    r = progress.parse_turn(lines(su(5, "ACTIVE", "{}"), su(5, "DONE", cut)), "/w")
+    assert r["steps"][0]["kind"] == "post" and r["steps"][0]["label"].startswith("@reviewer please review sha abc")

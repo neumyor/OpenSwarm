@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from . import prompts
-from .backends import BACKENDS, Backend, TurnResult
+from .harnesses import BACKENDS, PROMPT_ARG, Backend, TurnResult
 from .store import LIVE_STATES, MAIN, Swarm, try_lock, wake_trigger
 
 POLL_SECONDS = 0.5
@@ -268,6 +268,8 @@ class Daemon:
             launch = backend.launch(dict(member, name=name, shared_dirs=shared),
                                     server_spec(self.swarm, name), self.swarm.dir)
             argv = list(launch.argv)
+            if not launch.prompt_on_stdin:
+                argv = [a.replace(PROMPT_ARG, prompt) for a in argv]
             argv[0] = shutil.which(argv[0]) or argv[0]  # Windows: npm shims are .cmd files
             runtime = backend.describe(argv[0], member)
             env = dict(launch.env)
@@ -278,7 +280,8 @@ class Daemon:
             else:
                 kwargs["start_new_session"] = True
             out_path, err_path = Path(base + ".out"), Path(base + ".err")
-            with open(prompt_path, "rb") as stdin, open(out_path, "wb") as out, open(err_path, "wb") as err:
+            stdin_path = prompt_path if launch.prompt_on_stdin else os.devnull
+            with open(stdin_path, "rb") as stdin, open(out_path, "wb") as out, open(err_path, "wb") as err:
                 proc = subprocess.Popen(argv, stdin=stdin, stdout=out, stderr=err,
                                         cwd=member["cwd"], env=env, **kwargs)
         except (OSError, RuntimeError, ValueError) as exc:

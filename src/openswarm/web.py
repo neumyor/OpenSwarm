@@ -27,6 +27,7 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import progress
+from .harnesses import labels
 from .store import Swarm, home, mentions
 
 BRIEF_LIMIT = 2000
@@ -65,7 +66,7 @@ def swarm_payload(swarm_id: str, since: int = 0) -> dict[str, Any]:
     messages = swarm.messages(since)
     for msg in messages:
         msg["mentions"] = sorted(mentions(str(msg.get("text", ""))))
-    return {"state": state, "messages": messages}
+    return {"state": state, "messages": messages, "harnesses": labels()}
 
 
 def member_payload(swarm_id: str, name: str, turn: int | None = None) -> dict[str, Any]:

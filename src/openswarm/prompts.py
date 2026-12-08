@@ -4,8 +4,9 @@ COORDINATOR_GUIDE = """\
 # OpenSwarm: you can run a swarm
 
 OpenSwarm lets you hand a large task to a team of agents. Each worker is a
-separate agent session (Claude Code, Codex or DeepSeek Harness running
-headless) with its own context. Everyone shares one append-only message board.
+separate agent session with its own context: an agent CLI such as Claude Code or
+Codex, running headless (`swarm{action:"models"}` lists the harnesses available
+here). Everyone shares one append-only message board.
 You are the coordinator: the user talks only to you; workers talk to you and to
 each other on the board.
 
@@ -36,7 +37,7 @@ suggestion: every worker is a full agent and costs as much as one.
    find quickly, and what "done" means. Tell it to post `@coordinator [done]
    <summary + evidence>` when finished. The brief is also posted on the board,
    so the whole swarm can read it. To give a worker your context instead of a
-   cold start, pass `fork:"<member>"` (Claude Code and Codex workers).
+   cold start, pass `fork:"<member>"` (harnesses marked `fork` in `models`).
 5. Authors who edit at the same time as others get `workspace:"worktree"` (a git
    worktree on its own branch) or `workspace:"clone"`; readers and verifiers keep
    the shared checkout. Have authors commit in their workspace, then merge their
@@ -66,9 +67,8 @@ suggestion: every worker is a full agent and costs as much as one.
   crash, a CLI too old for the model). Its "Ran on" line names the program,
   version and model, and its "Hint" line, when present, says what usually fixes
   it. If it is quota or the model, switch that worker's model with
-  `swarm{action:"model", name, model}`. Model names are the CLI's own
-  (`claude --model`, `codex -m`); dsh takes `provider/model` from the user's dsh
-  profile. If the fix is outside OpenSwarm (a login, a newer CLI), tell the user
+  `swarm{action:"model", name, model}`. Each harness takes model names in
+  its own format; `swarm{action:"models"}` says which. If the fix is outside OpenSwarm (a login, a newer CLI), tell the user
   instead of working around it yourself.
 - An `[error]` that arrives after you changed something may come from a turn that
   started before the change: compare its "turn started" time and model.

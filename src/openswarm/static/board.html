@@ -484,7 +484,8 @@ details.brief summary::-webkit-details-marker { display: none; }
   const feed = $("feed"), newbtn = $("newbtn"), root = document.documentElement;
 
   // ---- language ------------------------------------------------------------
-  const TOOLS = { claude: "Claude Code", codex: "Codex", dsh: "DeepSeek Harness" };
+  // Harness display names come from the server (``harnesses`` in /api/swarm/<id>).
+  let TOOLS = {};
   const I18N = {
     en: {
       swarms: "Swarms", appearance: "Appearance", language: "Language", auto: "Match system", light: "Light", dark: "Dark",
@@ -817,6 +818,7 @@ details.brief summary::-webkit-details-marker { display: none; }
         renderList();
       }
       S.state = state;
+      if (data.harnesses) TOOLS = data.harnesses;
       renderHeader(state);
       renderMembers(state);
       renderSheetInfo();

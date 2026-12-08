@@ -55,6 +55,13 @@ commands, plus Claude Code permission rules for anything else
 Or use Codex or dsh workers, or `OPENSWARM_WORKER_MODE=full` in a throwaway environment.
 See [playbook.md](playbook.md#running-code-give-workers-what-the-work-needs).
 
+### `agy was not allowed to run command "…" and stopped the turn`
+
+A headless Antigravity worker ends its whole turn when one command is refused. Add
+the command to `OPENSWARM_AGY_TOOLS` as an agy rule (`command(python3)`; `tests` for
+common test commands) on the MCP server entry, restart the harness, and wake the worker
+again. See [harnesses.md](harnesses.md#antigravity-cli).
+
 ### Codex workers cannot post or commit
 
 OpenSwarm handles both (it approves its own tools and gives Codex the git directory;

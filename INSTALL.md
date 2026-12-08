@@ -54,6 +54,7 @@ Workers are headless agent CLIs. At least one must be installed **and logged in*
 claude --version   # Claude Code
 codex --version    # OpenAI Codex
 dsh --version      # DeepSeek Harness
+agy --version      # Google Antigravity CLI
 ```
 
 On macOS, Codex may not be on PATH but bundled with the ChatGPT or Codex desktop app, at
@@ -67,6 +68,7 @@ For each CLI that exists, run a quick headless check:
 | `claude` | `"${CLAUDE_CODE_EXECPATH:-claude}" -p "Reply with OK"` | it prints OK |
 | `codex` | `codex exec --skip-git-repo-check "Reply with OK"` | it prints OK |
 | `dsh` | `dsh --profile headless "Reply with OK"` | it prints OK (needs `DEEPSEEK_API_KEY` or a provider key in the environment) |
+| `agy` | `agy --print="Reply with OK"` | it prints OK |
 
 Inside Claude Code, `CLAUDE_CODE_EXECPATH` is the Claude Code you are running in; outside
 it, the check uses `claude` from PATH. Claude workers use the newest Claude Code OpenSwarm
@@ -78,14 +80,14 @@ user to give dsh workers another model (`provider/model` from their dsh profile)
 
 Pick the **worker backend**, written as `<BACKEND>` below:
 
-1. The CLI of the harness you are running in, if it passed the check (Claude Code → `claude`, Codex → `codex`, DeepSeek Harness → `dsh`).
-2. Otherwise, the first one that passed, in the order `claude`, `codex`, `dsh`.
-3. If none passed, stop and tell the user: "OpenSwarm needs one of Claude Code, Codex or DeepSeek Harness installed and logged in to run workers. Install one, log in, and ask me again."
+1. The CLI of the harness you are running in, if it passed the check (Claude Code → `claude`, Codex → `codex`, DeepSeek Harness → `dsh`, Antigravity CLI → `agy`).
+2. Otherwise, the first one that passed, in the order `claude`, `codex`, `dsh`, `agy`.
+3. If none passed, stop and tell the user: "OpenSwarm needs one of Claude Code, Codex, DeepSeek Harness or the Antigravity CLI installed and logged in to run workers. Install one, log in, and ask me again."
 
-## Step 3: Ask the user one question (Claude Code workers only)
+## Step 3: Ask the user one question (Claude Code and Antigravity workers only)
 
-Skip this step unless `<BACKEND>` is `claude`. Codex and dsh workers already run
-commands inside their own sandbox.
+Skip this step unless `<BACKEND>` is `claude` or `agy`. Codex and dsh workers already
+run commands inside their own sandbox.
 
 By default, Claude Code workers may edit files and run git, but they cannot run
 any other command, so they cannot run the project's tests. Ask the user exactly this:
@@ -94,7 +96,8 @@ any other command, so they cannot run the project's tests. Ask the user exactly 
 > commands (pytest, npm test, go test, cargo test, make and similar) without asking?
 > They can then check their own work, but these commands run your project's code.
 
-- If the user says yes, add `OPENSWARM_CLAUDE_TOOLS=tests` to the env in Step 4.
+- If the user says yes, add `OPENSWARM_CLAUDE_TOOLS=tests` (Claude Code workers) or
+  `OPENSWARM_AGY_TOOLS=tests` (Antigravity workers) to the env in Step 4.
 - If the user says no, or does not answer, leave it out.
 
 ## Step 4: Register the MCP server with the harness
@@ -162,6 +165,17 @@ dsh removes credential variables from MCP servers, so keep the
 `DEEPSEEK_API_KEY` line when the workers are dsh. If your dsh provider uses a
 different key variable, pass that one the same way.
 
+### Antigravity CLI (agy)
+
+```bash
+agy mcp add --env OPENSWARM_BACKEND=<BACKEND> openswarm <OPENSWARM> serve
+```
+
+Flags go before the name. Check with `agy mcp list`. This one entry also serves
+Antigravity workers: OpenSwarm starts each worker's `agy` with the worker's identity in
+its environment, and the server inherits it. (If the entry is missing when the first
+Antigravity worker starts, OpenSwarm adds it.)
+
 ### Gemini CLI
 
 Add this to `mcpServers` in `~/.gemini/settings.json`. Create the key if it is
@@ -217,6 +231,7 @@ Add these as extra env entries next to `OPENSWARM_BACKEND`, and only when the us
 |---|---|
 | `OPENSWARM_WORKER_MODE=full` | Workers skip all permission prompts. Use only in a disposable checkout or container. |
 | `OPENSWARM_CLAUDE_TOOLS=tests,Bash(./scripts/check.sh:*)` | Extra commands Claude workers may run in safe mode. `tests` is the preset from Step 3; add more Claude Code permission rules after it, separated by commas. |
+| `OPENSWARM_AGY_TOOLS=tests,command(python3)` | Extra commands Antigravity workers may run in safe mode, as agy permission rules, separated by commas. `tests` is the same preset. |
 | `OPENSWARM_WAIT_TIMEOUT=50` | Shorter coordinator waits for clients with strict tool time limits. |
 | `OPENSWARM_MAX_PARALLEL=4` | At most this many worker turns at once (default 8). |
 | `OPENSWARM_TURN_TIMEOUT=1800` | Stop a worker turn after this many seconds (default 3600). |
@@ -251,6 +266,7 @@ Then restart the harness.
 
 - Claude Code: `claude mcp remove openswarm -s user`
 - Codex: `codex mcp remove openswarm`
+- Antigravity CLI: `agy mcp remove openswarm`
 - Other clients: delete the `openswarm` entry from the config file.
 - Remove the command: `uv tool uninstall openswarm-mcp`
 - Swarm history is kept in `~/.openswarm/`. Delete that folder to remove it.

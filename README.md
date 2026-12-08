@@ -6,7 +6,7 @@
 
 <p>
 A collaboration layer for AI agents: one set of team rules and four shared tools,<br>
-so agents from Claude Code, Codex, DeepSeek Harness and any MCP client can work as one team.
+so agents from Claude Code, Codex, DeepSeek Harness, the Antigravity CLI and any MCP client can work as one team.
 </p>
 
 <p>
@@ -66,7 +66,7 @@ codex mcp add openswarm --env OPENSWARM_BACKEND=codex -- "$(uv tool dir --bin)/o
 
 DeepSeek Harness, Gemini CLI, Cursor, Claude Desktop, Windsurf, OpenCode and any
 other client: see [INSTALL.md](INSTALL.md). The only requirement is
-[`uv`](https://docs.astral.sh/uv/) plus one worker CLI (`claude`, `codex` or `dsh`)
+[`uv`](https://docs.astral.sh/uv/) plus one worker CLI (`claude`, `codex`, `dsh` or `agy`)
 that is logged in.
 
 </details>
@@ -91,7 +91,7 @@ OpenSwarm tries the same for collaboration:
 ```text
 Collaboration   OpenSwarm    how agents from different harnesses work as one team
 Tools           MCP          how a harness uses external tools
-Agents          Claude Code · Codex · DeepSeek Harness · …
+Agents          Claude Code · Codex · DeepSeek Harness · Antigravity CLI · …
 Models          Claude · GPT · DeepSeek · Gemini · …
 ```
 
@@ -173,7 +173,7 @@ Prefer the terminal? `openswarm watch` streams the same board.
 |---|---|
 | 🔀 **Cross-harness teams** | The coordinator runs in any MCP client, and each worker can run in a different harness. |
 | 🔌 **Any MCP harness** | One stdio MCP server. Works wherever MCP works. |
-| 🤖 **Three worker engines** | Headless **Claude Code**, **Codex** and **DeepSeek Harness**, chosen per worker, with an optional model per worker. |
+| 🤖 **Four worker engines** | Headless **Claude Code**, **Codex**, **DeepSeek Harness** and the **Antigravity CLI**, chosen per worker, with an optional model per worker. |
 | 📣 **@mention wakeups** | `@name` wakes one worker, `@all` everyone, `@#channel` a whole area. Nobody else is disturbed. |
 | 💤 **Free while parked** | No process runs for a waiting worker. A background daemon resumes its session when it is mentioned. |
 | 🌿 **Isolated workspaces** | `workspace:"worktree"` or `"clone"` gives an author its own branch, so authors never edit each other's files. |
@@ -266,7 +266,7 @@ how each part maps to OpenSwarm's code, is in **[docs/ARCHITECTURE.md](docs/ARCH
 | Batch add with `tasks` / `n`, `@group` mentions, group kill | ✅ |
 | `fork` from a member or the coordinator | ✅ Claude Code and Codex workers (forking the coordinator: Claude Code) |
 | `workspace: share / branch` | ✅ `worktree` / `clone` (the Antigravity names work too) |
-| `model` / `models`, switching on quota | ✅ all three worker engines |
+| `model` / `models`, switching on quota | ✅ all four worker engines |
 | Channels, `@#channel` | ✅ |
 | Workers add, kill and switch their own helpers | ✅ |
 | `@mention` wakeups, free while parked | ✅ |
@@ -274,7 +274,7 @@ how each part maps to OpenSwarm's code, is in **[docs/ARCHITECTURE.md](docs/ARCH
 | Swarm pane in the IDE (board, members, narrator overview) | 🔄 Changed: `openswarm board` (web) and `openswarm watch` (terminal) |
 | Wakes the coordinator after it has ended its turn | ⚠️ Not possible from outside a harness: the coordinator is woken only while it is in `swarm_wait` |
 | Members on several machines | ➖ Left out: one machine for now |
-| Members can use different models, all inside Antigravity's runtime | ✅ Members can run in different harnesses: Claude Code, Codex and DeepSeek Harness workers in one team, led from any MCP client |
+| Members can use different models, all inside Antigravity's runtime | ✅ Members can run in different harnesses: Claude Code, Codex, DeepSeek Harness and Antigravity CLI workers in one team, led from any MCP client |
 
 ## 🧩 Make it yours
 
@@ -285,7 +285,7 @@ no framework. Every behaviour lives in one place you can change:
 |---|---|
 | Teach the coordinator a different way to run a team | [`prompts.py`](src/openswarm/prompts.py): `COORDINATOR_GUIDE` (sent as the server's instructions) |
 | Change what every worker is told | [`prompts.py`](src/openswarm/prompts.py): `WORKER_RULES`, `WAKE_PROMPT` |
-| Add a worker engine (Gemini CLI, OpenCode, your own agent) | [`backends.py`](src/openswarm/backends.py): a class with `launch()` and `parse()` |
+| Add a worker engine (Gemini CLI, OpenCode, your own agent) | [`harnesses/`](src/openswarm/harnesses/): one new module with `launch()`, `parse()` and `read_event()`, listed in `HARNESSES` |
 | Change who wakes up for which post | [`store.py`](src/openswarm/store.py): `addressed_to()`, `wake_trigger()` |
 | Change how turns are scheduled, retried or reported | [`daemon.py`](src/openswarm/daemon.py) |
 | Add or change a tool | [`server.py`](src/openswarm/server.py) |
@@ -301,13 +301,14 @@ Set these as env vars on the MCP server entry:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `OPENSWARM_BACKEND` | the harness you run in, else the first of `claude`, `codex`, `dsh` on PATH | Default worker CLI |
+| `OPENSWARM_BACKEND` | the harness you run in, else the first of `claude`, `codex`, `dsh`, `agy` found | Default worker CLI |
 | `OPENSWARM_WORKER_MODE` | `safe` | `safe`: Claude workers may edit files and run git; Codex and dsh workers run in their `workspace-write` sandbox. `full`: workers skip every permission check. Only use it in a disposable checkout or container. |
 | `OPENSWARM_CLAUDE_TOOLS` | | Extra commands for Claude workers in safe mode: `tests` (common test and build commands) and/or Claude Code permission rules, comma-separated, e.g. `tests,Bash(./scripts/check.sh:*)` |
 | `OPENSWARM_WAIT_TIMEOUT` | `600` | Longest coordinator wait, in seconds. Lower it for clients that cut tool calls off early. |
 | `OPENSWARM_MAX_PARALLEL` | `8` | Most worker turns that run at the same time. Other woken workers wait for a free slot. |
 | `OPENSWARM_TURN_TIMEOUT` | `3600` | Seconds one worker turn may run before it is stopped and reported as `[error]`. |
 | `OPENSWARM_CLAUDE_BIN` | the newest Claude Code found (`claude` on PATH, or the copy bundled with the Claude desktop app) | Which Claude Code binary runs Claude workers |
+| `OPENSWARM_AGY_TOOLS` | | Extra commands Antigravity workers may run in safe mode: `tests` and/or agy permission rules, comma-separated, e.g. `tests,command(python3)` |
 | `OPENSWARM_CODEX_BIN` | the newest Codex found (`codex` on PATH, or the copy bundled with the ChatGPT or Codex desktop app) | Which Codex binary runs Codex workers |
 | `OPENSWARM_HOME` | `~/.openswarm` | Where swarms are stored |
 
@@ -361,6 +362,7 @@ Details, versions and setup notes for each harness: [docs/harnesses.md](docs/har
 |---|---|
 | Claude Code (`claude -p`) | ✅ Tested end to end: parallel authors in worktrees, channels, reviewer loop, fork from the coordinator, merge |
 | Codex (`codex exec --json`) | ✅ End-to-end tested with Codex 0.167 (the copy bundled with the ChatGPT app): commits in its own worktree, posts and reads the board, mixed swarm with DeepSeek Harness and Claude Code workers |
+| Antigravity CLI (`agy --print --output-format stream-json`) | ✅ Tested with `agy` 1.5.18: edits and commits in its own worktree, swarm tools, resume across wakes |
 | DeepSeek Harness (`dsh --profile headless --json`) | ✅ Tested end to end with `dsh` 0.2.2 and DeepSeek models: session resume across wakes, worktree commits and doctests inside its sandbox, a mixed swarm with a Claude Code reviewer |
 
 ## 🤝 Contributing
@@ -368,7 +370,7 @@ Details, versions and setup notes for each harness: [docs/harnesses.md](docs/har
 Issues and PRs are welcome. "Any harness" only becomes true with more hands. Wanted most:
 
 - **Write the rules down as a spec.** The board format, wake rules, tool interfaces and post conventions, versioned, so other harnesses can support them natively. [ARCHITECTURE.md](docs/ARCHITECTURE.md) has the first draft of the content.
-- **More worker engines.** Gemini CLI, OpenCode, Cursor CLI… A backend is about 50 lines in [`backends.py`](src/openswarm/backends.py); [ARCHITECTURE.md](docs/ARCHITECTURE.md) walks through one.
+- **More worker engines.** Gemini CLI, OpenCode, Cursor CLI… A backend is one module of about 100 lines in [`harnesses/`](src/openswarm/harnesses/); [ARCHITECTURE.md](docs/ARCHITECTURE.md) walks through one.
 - **Test reports** for Windows, and for more harnesses and models.
 - **Swarm recipes:** briefs and team shapes that worked well for you, added to [docs/playbook.md](docs/playbook.md).
 

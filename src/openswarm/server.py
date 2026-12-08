@@ -22,8 +22,8 @@ from typing import Any, Literal
 import anyio
 from mcp.server.fastmcp import FastMCP
 
-from . import prompts, workspace
-from .backends import BACKENDS, default_backend, worker_mode
+from . import compat, prompts, workspace
+from .harnesses import BACKENDS, default_backend, worker_mode
 from .daemon import ensure_daemon
 from .store import (LIVE_STATES, MAIN, NAME_RE, RESERVED, Swarm, addressed_to, channel_mentions,
                     channel_of, mentions, visible, wake_trigger)
@@ -262,7 +262,7 @@ def build_server() -> FastMCP:
           start a worker in its own agent session. The brief is posted on the board as
           "@name <brief>" and is everything the worker knows: what it owns, what it must not
           touch, what done looks like, and to post "@coordinator [done] ..." when finished.
-          backend: claude | codex | dsh (default: the harness you run in).
+          backend: a harness from `models` (default: the harness you run in).
           tasks: one slice per worker -> name-1..name-k (brief is the shared part); n: k copies.
           fork: "<member>" or "coordinator" to start from that conversation instead of cold.
           workspace: "inherit" (default, shared checkout) | "worktree" | "clone" for authors
@@ -353,8 +353,9 @@ def build_server() -> FastMCP:
         with swarm.edit() as state:
             names = _targets(state, name)
             for k in names:
-                if state["members"][k]["backend"] == "dsh":
-                    BACKENDS["dsh"].split_model(model)
+                be = BACKENDS.get(state["members"][k]["backend"])
+                if be is not None:
+                    be.check_model(model)
                 state["members"][k]["model"] = model
         ensure_daemon(swarm)
         return _json({"status": "switched", "names": names, "model": model,
@@ -363,12 +364,11 @@ def build_server() -> FastMCP:
     def _models() -> str:
         rows = []
         for key, be in BACKENDS.items():
-            ok = be.available() or (key == "dsh" and shutil.which("npx") is not None)
-            rows.append({"backend": key, "available": ok, "fork": be.can_fork,
-                         "model_format": getattr(be, "model_hint", "the CLI's own model name")})
+            rows.append({"backend": key, "name": be.label or key, "available": be.available(), "fork": be.can_fork,
+                         "model_format": be.model_hint})
         result: dict[str, Any] = {"default_backend": default_backend(), "backends": rows,
-                                  "note": "model names go to the CLI (claude --model, codex -m, a dsh patch "
-                                          "overlay); leave model empty for the CLI's own default"}
+                                  "note": "write a model the way its backend's model_format says; leave model "
+                                          "empty for the CLI's own default"}
         if session.swarm is not None:
             state = session.swarm.read_state()
             result["workers"] = {k: f"{m['backend']}:{m.get('model') or 'default'}"
@@ -470,15 +470,12 @@ def build_server() -> FastMCP:
         if backend not in BACKENDS:
             raise ValueError(f"backend must be one of {', '.join(BACKENDS)}")
         be = BACKENDS[backend]
-        if backend == "dsh":
-            if not (shutil.which("dsh") or shutil.which("npx")):
-                raise ValueError("DeepSeek Harness needs `dsh` (npm i -g @deepseek-ai/dsh) or npx on PATH")
-        elif not be.available():
-            raise ValueError(f"the {backend!r} CLI is not on PATH")
+        if not be.available():
+            raise ValueError(be.missing())
         if fork and not be.can_fork:
-            raise ValueError(f"{backend} workers cannot be forked")
-        if model and backend == "dsh":
-            be.split_model(model)
+            raise ValueError(f"{be.label or backend} workers cannot be forked")
+        if model:
+            be.check_model(model)
 
         if channels is None and session.is_worker:
             channels = list(me.get("channels", []))
@@ -524,12 +521,17 @@ def build_server() -> FastMCP:
 
     def _fork_source(state: dict[str, Any], source: str) -> tuple[str, str]:
         if source == "coordinator":
-            session_id = os.environ.get("OPENSWARM_COORDINATOR_SESSION") or os.environ.get("CLAUDE_CODE_SESSION_ID")
+            session_id = os.environ.get("OPENSWARM_COORDINATOR_SESSION")
+            backend = os.environ.get("OPENSWARM_COORDINATOR_BACKEND")
+            if not session_id:  # ask the harness this server runs inside
+                for be in BACKENDS.values():
+                    if be.coordinator_session():
+                        session_id, backend = be.coordinator_session(), backend or be.name
+                        break
             if not session_id:
                 raise ValueError("cannot see the coordinator's session id here; set OPENSWARM_COORDINATOR_SESSION "
                                  "in this server's env, or fork from a worker")
-            backend = os.environ.get("OPENSWARM_COORDINATOR_BACKEND") or "claude"
-            return session_id, backend
+            return session_id, backend or default_backend()
         member = state["members"].get(source)
         if not member or member["role"] != "worker":
             raise ValueError(f"no member named {source!r} to fork from")
@@ -564,4 +566,4 @@ def build_server() -> FastMCP:
 
 
 def main() -> None:
-    build_server().run()
+    compat.run_stdio(build_server())
