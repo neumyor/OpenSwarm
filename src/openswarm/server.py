@@ -22,7 +22,7 @@ from typing import Any, Literal
 import anyio
 from mcp.server.fastmcp import FastMCP
 
-from . import compat, prompts, workspace
+from . import compat, prompts, watchdog, workspace
 from .harnesses import BACKENDS, default_backend, worker_mode
 from .daemon import ensure_daemon
 from .store import (LIVE_STATES, MAIN, NAME_RE, RESERVED, Swarm, addressed_to, channel_mentions,
@@ -250,15 +250,16 @@ def build_server() -> FastMCP:
     # ---- swarm management --------------------------------------------------
 
     @mcp.tool()
-    def swarm(action: Literal["add", "status", "kill", "model", "models", "title", "channel",
+    def swarm(action: Literal["add", "status", "kill", "model", "models", "limits", "title", "channel",
                               "list", "resume", "guide"],
               name: str | None = None, brief: str | None = None, backend: str | None = None,
               model: str | None = None, cwd: str | None = None, tasks: list[str] | None = None,
               n: int | None = None, fork: str | None = None, workspace: str | None = None,
               channels: list[str] | None = None, op: str | None = None, channel: str | None = None,
-              topic: str | None = None, title: str | None = None, swarm_id: str | None = None) -> str:
+              topic: str | None = None, title: str | None = None, swarm_id: str | None = None,
+              limits: dict[str, float] | None = None) -> str:
         """Manage the swarm. Actions:
-        - add{name, brief, title?, backend?, model?, cwd?, tasks?, n?, fork?, workspace?, channels?}:
+        - add{name, brief, title?, backend?, model?, cwd?, tasks?, n?, fork?, workspace?, channels?, limits?}:
           start a worker in its own agent session. The brief is posted on the board as
           "@name <brief>" and is everything the worker knows: what it owns, what it must not
           touch, what done looks like, and to post "@coordinator [done] ..." when finished.
@@ -269,10 +270,17 @@ def build_server() -> FastMCP:
           who edit while others do. channels: put the worker in these channels.
           The first add creates the swarm and needs `title`: a short name for the job,
           shown to the user (e.g. "parser rewrite"), unless title was already set.
+          limits: when a turn counts as stuck, in minutes: {stall_minutes, grace_minutes,
+          max_minutes} (see `limits`).
         - status: members, their state (starting/working/waiting/killed), turns, positions.
         - kill{name}: stop a worker (or a whole name-N group) for good.
         - model{name, model}: switch a worker's model from its next turn (e.g. after quota).
         - models: available worker CLIs and what each worker runs.
+        - limits{name, limits?}: a turn is never stopped for being long, only for doing
+          nothing. After stall_minutes (default 20) without output or CPU use you get a
+          [stalled] post; grace_minutes (default 10) later the turn is stopped; max_minutes
+          (default 360, 0 = none) caps any turn. Sets a worker's (or group's) limits, at
+          once, also for a running turn; without limits, shows them.
         - title{title}: name or rename the swarm (before the first add too).
         - channel{op: create|subscribe|unsubscribe|list|archive, channel, topic?, name?}.
         - list / resume{swarm_id}: find and reattach a swarm after a restart.
@@ -293,7 +301,8 @@ def build_server() -> FastMCP:
             ensure_daemon(session.swarm)
             return _status(session.swarm)
         if action == "add":
-            return _add(name, brief, title, backend, model, cwd, tasks, n, fork, workspace, channels)
+            return _add(name, brief, title, backend, model, cwd, tasks, n, fork, workspace, channels,
+                        watchdog.clean(limits))
         if action == "title":
             if not title or not title.strip():
                 raise ValueError("title needs title")
@@ -311,6 +320,8 @@ def build_server() -> FastMCP:
             return _kill(current, name)
         if action == "model":
             return _set_model(current, name, model)
+        if action == "limits":
+            return _limits(current, name, limits)
         if action == "channel":
             return _channel(current, op, channel, topic, name)
         raise ValueError(f"unknown action {action!r}")
@@ -360,6 +371,19 @@ def build_server() -> FastMCP:
         ensure_daemon(swarm)
         return _json({"status": "switched", "names": names, "model": model,
                       "note": "applies from each worker's next turn; its conversation is kept"})
+
+    def _limits(swarm: Swarm, name: str | None, raw: dict[str, Any] | None) -> str:
+        new = watchdog.clean(raw)
+        with swarm.edit() as state:
+            names = _targets(state, name)
+            if new and session.member in names:
+                raise ValueError("ask your boss to change your own limits")
+            for k in names:
+                if new:
+                    state["members"][k].setdefault("limits", {}).update(new)
+            rows = {k: watchdog.effective(state["members"][k]) for k in names}
+        return _json({"status": "set" if new else "current", "limits": rows,
+                      "note": "applies at once, also to a turn that is running"})
 
     def _models() -> str:
         rows = []
@@ -424,7 +448,7 @@ def build_server() -> FastMCP:
     def _add(name: str | None, brief: str | None, title: str | None, backend: str | None, model: str | None,
              cwd: str | None,
              tasks: list[str] | None, n: int | None, fork: str | None, ws: str | None,
-             channels: list[str] | None) -> str:
+             channels: list[str] | None, worker_limits: dict[str, float] | None = None) -> str:
         if not name or not NAME_RE.match(name) or name in RESERVED:
             raise ValueError("name must be lowercase letters, digits, '-' or '_' (start with a letter, "
                              "max 32) and not all/coordinator/openswarm")
@@ -510,6 +534,7 @@ def build_server() -> FastMCP:
                     "channels": chans, "workspace": ws_mode, "branch": branch,
                     "parent": session.member if session.is_worker else "",
                     "fork_session": fork_session or "",
+                    **({"limits": dict(worker_limits)} if worker_limits else {}),
                 }
             added.append({"name": worker, "brief_seq": seq, "cwd": work_dir, **({"branch": branch} if branch else {})})
         ensure_daemon(swarm)
@@ -561,6 +586,11 @@ def build_server() -> FastMCP:
                     row["workspace"] = m["cwd"]
                 if m.get("error"):
                     row["last_error"] = m["error"]
+                row["limits"] = watchdog.effective(m)
+                if m.get("stalled_since"):
+                    row["stalled_since"] = m["stalled_since"]
+                if m["state"] == "working" and m.get("turn_started"):
+                    row["turn_started"] = m["turn_started"]
             members.append(row)
         return _json({"swarm_id": swarm.id, "title": state["title"], "head": state["head"],
                       "worker_mode": worker_mode(), "watch": _cli("watch", swarm), "board": _cli("board", swarm),

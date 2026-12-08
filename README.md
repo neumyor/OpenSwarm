@@ -306,11 +306,17 @@ Set these as env vars on the MCP server entry:
 | `OPENSWARM_CLAUDE_TOOLS` | | Extra commands for Claude workers in safe mode: `tests` (common test and build commands) and/or Claude Code permission rules, comma-separated, e.g. `tests,Bash(./scripts/check.sh:*)` |
 | `OPENSWARM_WAIT_TIMEOUT` | `600` | Longest coordinator wait, in seconds. Lower it for clients that cut tool calls off early. |
 | `OPENSWARM_MAX_PARALLEL` | `8` | Most worker turns that run at the same time. Other woken workers wait for a free slot. |
-| `OPENSWARM_TURN_TIMEOUT` | `3600` | Seconds one worker turn may run before it is stopped and reported as `[error]`. |
+| `OPENSWARM_STALL_MINUTES` | `20` | Minutes without output or CPU use before a worker's turn counts as stuck and its boss gets a `[stalled]` post (`0`: never) |
+| `OPENSWARM_STALL_GRACE_MINUTES` | `10` | Minutes after `[stalled]` before the turn is stopped, unless it becomes active or is extended |
+| `OPENSWARM_MAX_TURN_MINUTES` | `360` | Cap on any one turn, however busy (`0`: none). The older `OPENSWARM_TURN_TIMEOUT` (seconds) still works |
 | `OPENSWARM_CLAUDE_BIN` | the newest Claude Code found (`claude` on PATH, or the copy bundled with the Claude desktop app) | Which Claude Code binary runs Claude workers |
 | `OPENSWARM_AGY_TOOLS` | | Extra commands Antigravity workers may run in safe mode: `tests` and/or agy permission rules, comma-separated, e.g. `tests,command(python3)` |
 | `OPENSWARM_CODEX_BIN` | the newest Codex found (`codex` on PATH, or the copy bundled with the ChatGPT or Codex desktop app) | Which Codex binary runs Codex workers |
 | `OPENSWARM_HOME` | `~/.openswarm` | Where swarms are stored |
+
+The three turn limits (`STALL`, `STALL_GRACE`, `MAX_TURN`) are only starting values: the
+coordinator can change them for any worker at any time (`limits` on `add`, or
+`swarm{action:"limits"}`, which also applies to a running turn), so a wrong guess never needs the user.
 
 ## 🩹 Troubleshooting
 

@@ -48,10 +48,30 @@ Some provider and model pairs in DeepSeek Harness cannot make tool calls (a Gemi
 rejected calls without a `thought_signature`). Switch the worker's model:
 `swarm{action:"model", name, model:"<provider>/<model>"}`.
 
-### `the turn ran longer than 60 min and was stopped`
+### `[stalled]`, or a turn `stopped: no output and no CPU use for …`
 
-`OPENSWARM_TURN_TIMEOUT` (default 3600 seconds) stopped it. Give the worker a smaller
-piece, or raise the limit on the MCP server entry.
+A turn is stopped only when it does nothing: no new output and no CPU use for
+`stall_minutes` (default 20), then `grace_minutes` (default 10) after the `[stalled]`
+post. Long builds, test runs and training keep the CPU busy and are not stopped.
+What gets stopped is usually a command waiting for input, a server or `tail -f` run in
+the foreground, or a call that hangs.
+
+- The coordinator decides, without the user: after `[stalled]`, look at the worker's
+  steps on the board; if it is working, raise its limits:
+  `swarm{action:"limits", name, limits:{"stall_minutes": 60}}`. This applies at once,
+  also to the running turn.
+- If a stop was wrong, raise that worker's limits the same way and @mention it to
+  continue: its conversation is kept.
+- To change the starting values for every worker, set
+  `OPENSWARM_STALL_MINUTES`, `OPENSWARM_STALL_GRACE_MINUTES` or
+  `OPENSWARM_MAX_TURN_MINUTES` on the MCP server entry.
+- Better: brief workers to start long jobs in the background with a log file and end
+  their turn, instead of holding one turn for hours.
+
+### `stopped: the turn ran longer than …`
+
+`max_minutes` (default 360, `0` for none) caps any turn, however busy. Raise it for that
+worker with `swarm{action:"limits", name, limits:{"max_minutes": 0}}`, or split the work.
 
 ## Workers cannot do their job
 

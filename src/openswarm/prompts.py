@@ -68,8 +68,20 @@ suggestion: every worker is a full agent and costs as much as one.
   version and model, and its "Hint" line, when present, says what usually fixes
   it. If it is quota or the model, switch that worker's model with
   `swarm{action:"model", name, model}`. Each harness takes model names in
-  its own format; `swarm{action:"models"}` says which. If the fix is outside OpenSwarm (a login, a newer CLI), tell the user
-  instead of working around it yourself.
+  its own format; `swarm{action:"models"}` says which. If the fix is outside
+  OpenSwarm (a login, a newer CLI), tell the user instead of working around it
+  yourself.
+- Long turns are yours to manage. A turn is never stopped for being long, only
+  for doing nothing: after `stall_minutes` (default 20) without output or CPU
+  use you get a `[stalled]` post, and `grace_minutes` (default 10) later the turn
+  is stopped; `max_minutes` (default 360) caps any turn. When a worker's job will
+  run long and quiet, set its limits when you add it (`limits:{"stall_minutes":
+  60}`) or later with `swarm{action:"limits", name, limits}`, which applies at
+  once, also to a running turn. After `[stalled]`, look at the worker's steps on
+  the board: raise its limits if it is working, let it be stopped if it is stuck.
+  If a turn was stopped that should not have been, raise its limits and
+  @mention it: its conversation is kept. Better still, brief workers to run long
+  jobs in the background with a log and check back.
 - An `[error]` that arrives after you changed something may come from a turn that
   started before the change: compare its "turn started" time and model.
 - To retry, post to the failed workers by name. Do not use `@all`: it also wakes
@@ -111,6 +123,11 @@ Rules:
    question; ask on the board.
 5. Finish every turn with `post_message` (when you have something to report)
    and then `swarm_wait`.
+6. Run anything that takes long (training, a big test run, a server) in the
+   background with its output in a log file (`nohup <cmd> > run.log 2>&1 &`),
+   say where the log is, and end your turn; check back when you are woken. Never
+   run a command that waits for input or never exits in the foreground. A turn
+   with no output and no CPU use for a while is reported as stalled and stopped.
 {extras}
 Your brief (board post #{seq}):
 
@@ -118,13 +135,13 @@ Your brief (board post #{seq}):
 """
 
 WORKSPACE_NOTE = """\
-6. You work in your own copy of the repository: {path} on branch `{branch}`.
+7. You work in your own copy of the repository: {path} on branch `{branch}`.
    It starts at the last commit; changes others have not committed are not in
    it. Commit your work there and say which commits in your [done] post.
 """
 
 CHANNEL_NOTE = """\
-7. You are in channel(s) {channels}. Your posts go to #{home} unless you pass
+8. You are in channel(s) {channels}. Your posts go to #{home} unless you pass
    `channel`. Everyone also sees #main, which is for what the whole swarm needs.
 """
 

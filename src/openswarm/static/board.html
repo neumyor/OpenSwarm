@@ -278,6 +278,8 @@ button.member:hover { background: var(--hover); }
 .m-state { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-state.now { color: var(--text); }
 .m-state.m-failed { color: var(--red-text); }
+.m-state.m-stalled { color: var(--orange-text); }
+.d-stalled { background: var(--accent); }
 .chev { color: var(--faint); }
 .d-working { background: var(--green); animation: breathe 1.8s ease-in-out infinite; }
 .d-starting { background: var(--accent); }
@@ -496,6 +498,8 @@ details.brief summary::-webkit-details-marker { display: none; }
       st_working: "Working", st_starting: "Starting", st_waiting: "Waiting", st_killed: "Stopped",
       tool: "Tool", model: "Model", turns: "Turns", workspace: "Workspace", addedBy: "Added by", inChannels: "Channels", task: "Task",
       lastError: "Last turn failed", byWho: "by", archived: "archived",
+      stalled: (c) => `No activity since ${c}`,
+      stalledTip: "No output and no CPU use for a while. The coordinator can extend the turn; otherwise it will be stopped.",
       showMore: "Show more", showLess: "Show less", newPosts: (n) => `↓ ${n} new message${n === 1 ? "" : "s"}`,
       done: "Done", error: "Error", blocked: "Blocked", today: "Today", yesterday: "Yesterday",
       noSwarms: "No swarms yet", noSwarmsBody: "Ask your agent to do something “with a swarm”. The team and its conversation will appear here.",
@@ -525,6 +529,8 @@ details.brief summary::-webkit-details-marker { display: none; }
       st_working: "正在工作", st_starting: "正在启动", st_waiting: "等待中", st_killed: "已停止",
       tool: "工具", model: "模型", turns: "已运行", workspace: "工作区", addedBy: "添加者", inChannels: "频道", task: "任务说明",
       lastError: "上一轮出错", byWho: "创建者", archived: "已归档",
+      stalled: (c) => `${c} 起无活动`,
+      stalledTip: "一段时间没有输出、也没有占用 CPU。协调者可以延长这一轮，否则会被停止。",
       showMore: "展开全文", showLess: "收起", newPosts: (n) => `↓ ${n} 条新消息`,
       done: "完成", error: "出错", blocked: "受阻", today: "今天", yesterday: "昨天",
       noSwarms: "还没有 Swarm", noSwarmsBody: "让你的智能体“用 swarm 来做”一件事，团队和它们的对话就会出现在这里。",
@@ -1044,6 +1050,8 @@ details.brief summary::-webkit-details-marker { display: none; }
       let sub;
       if (coord) {
         sub = `<span class="m-state">${esc(t("coordNote"))}</span>`;
+      } else if (st8 === "working" && m.stalled_since) {
+        sub = `<span class="m-state m-stalled" title="${esc(t("stalledTip"))}"><i class="dot d-stalled"></i>${esc(t("stalled", m.stalled_since))}</span>`;
       } else if (st8 === "working" && m.activity && m.activity.last) {
         const words = stepWords(m.activity.last);
         sub = `<span class="m-state now" title="${esc(words)}"><i class="dot d-working"></i>${esc(words)}</span>`;

@@ -116,9 +116,17 @@ your agent (coordinator)
   own after 15 idle minutes, or when every worker is killed.
 - Each worker turn runs in its own process group. Ending, killing or timing out a
   turn stops the whole group, so nothing a worker started is left behind. At most
-  `OPENSWARM_MAX_PARALLEL` turns (default 8) run at once, and a turn that runs
-  longer than `OPENSWARM_TURN_TIMEOUT` seconds (default 3600) is stopped and
-  reported as `[error]`.
+  `OPENSWARM_MAX_PARALLEL` turns (default 8) run at once.
+- A turn is never stopped for being long, only for doing nothing. The daemon watches
+  each running turn for new output in its log (ignoring heartbeats, which a harness
+  marks with `is_heartbeat`) and for CPU use by its process group (sampled every 30 s;
+  5% of one core counts). After `stall_minutes` without either, the worker's boss gets
+  a `[stalled]` post naming the last step; `grace_minutes` later the turn is stopped
+  and reported as `[error]`, unless it became active again or its boss raised its
+  limits. `max_minutes` caps any turn. The coordinator sets these per worker (`limits`
+  on `add`, `swarm{action:"limits"}`). [`watchdog.py`](../src/openswarm/watchdog.py)
+  holds all of it (defaults, measuring activity, the decision); the daemon only posts
+  and stops processes.
 
 ### Files
 

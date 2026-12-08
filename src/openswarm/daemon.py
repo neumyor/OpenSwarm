@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import prompts
+from . import progress, prompts, watchdog
 from .harnesses import BACKENDS, PROMPT_ARG, Backend, TurnResult
 from .store import LIVE_STATES, MAIN, Swarm, try_lock, wake_trigger
 
@@ -43,7 +43,9 @@ class Turn:
     err_path: Path
     started: float
     runtime: str = ""  # program and model, for error reports
-    stopped_at: float | None = None  # set when the daemon stopped the turn for running too long
+    stopped_at: float | None = None  # set when the daemon stopped the turn
+    stop_reason: str = ""
+    watch: watchdog.Watch | None = None
 
 
 def _alive(pid: int | None) -> bool:
@@ -125,8 +127,6 @@ class Daemon:
         self.swarm = swarm
         self.backends = backends or BACKENDS
         self.turns: dict[str, Turn] = {}
-        # A turn that runs longer than this is stopped and reported as failed.
-        self.turn_timeout = _env_int("OPENSWARM_TURN_TIMEOUT", 60 * 60)
         # At most this many worker turns run at once; other woken workers wait for a free slot.
         self.max_parallel = _env_int("OPENSWARM_MAX_PARALLEL", 8)
         self.last_activity = time.time()
@@ -210,11 +210,10 @@ class Daemon:
         for name, turn in list(self.turns.items()):
             if turn.proc.poll() is not None:
                 self.finish(name, turn)
-            elif turn.stopped_at is None and now - turn.started > self.turn_timeout:
-                turn.stopped_at = now
-                _terminate(turn.proc.pid)
             elif turn.stopped_at is not None and now - turn.stopped_at > KILL_GRACE_SECONDS:
                 _terminate(turn.proc.pid, force=True)
+        if self.turns:
+            self.watch_turns(now)
         state = self.swarm.read_state()
         if state["head"] != self.last_head:
             self.last_head = state["head"]
@@ -236,6 +235,51 @@ class Daemon:
                 if wake_trigger(name, member, messages) is None:
                     continue
             self.start(name, member, state)
+
+    # ---- stuck turns (the watchdog decides) -----------------------------------
+
+    def watch_turns(self, now: float) -> None:
+        state = self.swarm.read_state()
+        cpu: dict[int, float] | None = None
+        for name, turn in list(self.turns.items()):
+            if turn.stopped_at is not None or turn.watch is None:
+                continue
+            w = turn.watch
+            member = state["members"].get(name) or {}
+            backend = self.backends.get(member.get("backend", ""))
+            if w.saw_output(turn.out_path, backend.is_heartbeat if backend else lambda e: False):
+                w.last_active = now
+            if w.wants_cpu(now):
+                cpu = watchdog.group_cpu() if cpu is None else cpu
+                if w.saw_cpu(cpu.get(turn.proc.pid), now):
+                    w.last_active = now
+            verdict = w.check(watchdog.effective(member), now)
+            if verdict is None:
+                continue
+            kind, detail = verdict
+            if kind == "warn":
+                self.warn(name, member, detail)
+            elif kind == "recovered":
+                self.swarm.update_member(name, stalled_since=None)
+            else:
+                turn.stopped_at, turn.stop_reason = now, detail
+                _terminate(turn.proc.pid)
+
+    def warn(self, name: str, member: dict[str, Any], quiet_for: str) -> None:
+        last = (progress.current_activity(self.swarm.logs, name, member) or {}).get("last") or {}
+        what = last.get("label") or last.get("text") or last.get("tool") or ""
+        step = f"{last.get('kind', 'step')} {what}".strip() if last else "none recorded"
+        grace = watchdog.span(watchdog.effective(member)["grace_minutes"] * 60)
+        boss = member.get("parent") or "coordinator"
+        text = (f"@{boss} [stalled] {name} has shown no output and no CPU use for {quiet_for}. Last step: "
+                f"{_neutralize(step)}. It will be stopped in {grace} unless it becomes active again. If it is "
+                f'working (a long job that prints nothing), give it room: swarm{{action:"limits", name:"{name}", '
+                f'limits:{{"stall_minutes": 60}}}}; if it is stuck, let it be stopped.')
+        with self.swarm.edit() as st:
+            m = st["members"].get(name)
+            if m is not None:
+                m["stalled_since"] = time.strftime("%H:%M:%S")
+                self.swarm.append(st, "openswarm", text, (m.get("channels") or [MAIN])[0])
 
     def first_prompt(self, name: str, member: dict[str, Any], state: dict[str, Any]) -> str:
         extras = ""
@@ -301,7 +345,8 @@ class Daemon:
                 return
             m.update(state="working", pid=proc.pid, interrupted=False, last_woken_seq=st["head"],
                      turn_started=time.strftime("%H:%M:%S"), **launch.member_updates)
-        self.turns[name] = Turn(proc, out_path, err_path, time.time(), runtime)
+        started = time.time()
+        self.turns[name] = Turn(proc, out_path, err_path, started, runtime, watch=watchdog.Watch(started))
         self.last_activity = time.time()
 
     def finish(self, name: str, turn: Turn) -> None:
@@ -313,10 +358,9 @@ class Daemon:
             member = state["members"][name]
             result = self.backends[member["backend"]].parse(stdout, stderr, turn.proc.returncode)
             if turn.stopped_at is not None:
-                result = TurnResult(False, result.session, result.final,
-                                    f"the turn ran longer than {self.turn_timeout // 60} min and was stopped "
-                                    "(OPENSWARM_TURN_TIMEOUT)")
-            member.update(pid=None, turns=member.get("turns", 0) + 1, error="" if result.ok else result.error)
+                result = TurnResult(False, result.session, result.final, f"stopped: {turn.stop_reason}")
+            member.update(pid=None, turns=member.get("turns", 0) + 1, error="" if result.ok else result.error,
+                          stalled_since=None)
             if result.session:
                 member["session"] = result.session
             if result.ok:
@@ -328,7 +372,13 @@ class Daemon:
                 boss = member.get("parent") or "coordinator"
                 channel = (member.get("channels") or [MAIN])[0]
                 backend = self.backends[member["backend"]]
-                hint = backend.hint(result.error)
+                if turn.stopped_at is not None:
+                    hint = (f"Its conversation is kept. If it was still working, give it more room with "
+                            f'swarm{{action:"limits", name:"{name}", limits:{{"stall_minutes": 60}}}} (or '
+                            f'"max_minutes": 0 for no cap) and @mention it to continue; for long jobs, tell it '
+                            f"to run them in the background with a log and check back.")
+                else:
+                    hint = backend.hint(result.error)
                 text = (f"@{boss} [error] {name}'s turn failed: {_neutralize(result.error)}\n"
                         f"Ran on: {turn.runtime or member['backend']}, turn started {time.strftime('%H:%M:%S', time.localtime(turn.started))}\n"
                         + (f"Hint: {hint}\n" if hint else "") + f"Log: {turn.out_path}")

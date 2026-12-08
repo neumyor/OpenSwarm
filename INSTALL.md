@@ -234,7 +234,8 @@ Add these as extra env entries next to `OPENSWARM_BACKEND`, and only when the us
 | `OPENSWARM_AGY_TOOLS=tests,command(python3)` | Extra commands Antigravity workers may run in safe mode, as agy permission rules, separated by commas. `tests` is the same preset. |
 | `OPENSWARM_WAIT_TIMEOUT=50` | Shorter coordinator waits for clients with strict tool time limits. |
 | `OPENSWARM_MAX_PARALLEL=4` | At most this many worker turns at once (default 8). |
-| `OPENSWARM_TURN_TIMEOUT=1800` | Stop a worker turn after this many seconds (default 3600). |
+| `OPENSWARM_STALL_MINUTES=30` | Starting value for when a quiet turn counts as stuck (default 20). The coordinator can change it per worker or swarm with `swarm{action:"limits"}`. |
+| `OPENSWARM_MAX_TURN_MINUTES=0` | Starting cap on one turn (default 360; 0 for none). |
 
 ## Step 6: Tell the user
 

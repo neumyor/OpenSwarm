@@ -137,6 +137,10 @@ class ClaudeBackend(Backend):
                               error=readable(str(data.get("result") or stderr or f"exit code {returncode}")))
         return TurnResult(True, session=data.get("session_id"), final=str(data.get("result") or ""))
 
+    def is_heartbeat(self, event):
+        # While a tool runs, Claude Code writes {"type": "tool_progress", "heartbeat": true} every 30 s.
+        return event.get("type") == "tool_progress" and bool(event.get("heartbeat"))
+
     def read_event(self, event, steps):
         kind = event.get("type")
         if kind == "assistant":

@@ -239,6 +239,11 @@ class Backend:
         """Advice to add to an error report, when the error is a known kind."""
         return ""
 
+    def is_heartbeat(self, event: dict[str, Any]) -> bool:
+        """Is this event only a sign of life (the CLI is waiting on a tool), not progress?
+        A turn whose stream holds nothing but heartbeats counts as quiet."""
+        return False
+
     # ---- progress ----------------------------------------------------------
 
     def read_event(self, event: dict[str, Any], steps: "Steps") -> bool:

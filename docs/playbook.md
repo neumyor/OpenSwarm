@@ -93,6 +93,13 @@ Before a swarm that runs code, decide what the workers may run:
 
 ## Keeping it moving
 
+- **Long work is fine; idle work is not.** A turn is stopped only after it shows no
+  output and no CPU use for a while (20 min, then 10 min after a `[stalled]` post).
+  When you know a worker will run something long and quiet, give it room when you add
+  it (`limits:{"stall_minutes": 60}`); when you get `[stalled]`, check its steps and
+  raise its limits if it is working. Better still, brief it to start long jobs in the
+  background with a log and check back.
+
 - **Name the swarm** in the first `add` (`title:"..."`). The board lists swarms by title;
   an unnamed one is hard to find later.
 - **Wait, then judge.** `swarm_wait` returns when a post concerns the coordinator or

@@ -65,8 +65,11 @@ class FakeBackend(Backend):
     def parse(self, stdout, stderr, returncode):
         if not stdout.strip():
             return TurnResult(False, error=f"no output (exit {returncode})")
-        data = json.loads(stdout.strip().splitlines()[-1])
-        return TurnResult(data["ok"], session=data.get("session"), error=data.get("error", ""))
+        try:
+            data = json.loads(stdout.strip().splitlines()[-1])
+        except ValueError:
+            data = {}
+        return TurnResult(bool(data.get("ok")), session=data.get("session"), error=data.get("error", ""))
 
 
 WORKER = """
@@ -295,17 +298,109 @@ def test_claude_tools_presets(monkeypatch):
     assert "Bash(pytest:*)" in tools and "Bash(python3 -m doctest:*)" in tools and "Bash(./run.sh:*)" in tools
 
 
-def test_turn_timeout_stops_and_reports(tmp_path):
+QUIET = "import time; time.sleep(60)"                     # a stuck turn: no output, no CPU
+PRINTING = "import time\nfor i in range(600):\n    print(i, flush=True); time.sleep(0.2)"  # long and busy
+SPINNING = "import time\nend = time.time() + 60\nwhile time.time() < end: pass"            # busy, prints nothing
+
+
+def _limits(swarm, name, **values):
+    with swarm.edit() as st:
+        st["members"][name]["limits"] = values
+
+
+def test_quiet_turn_is_warned_then_stopped(tmp_path):
     swarm = Swarm.create("t", cwd=str(tmp_path))
     _add(swarm, "w")
-    daemon = Daemon(swarm, {"fake": FakeBackend("import time; time.sleep(60)")})
-    daemon.turn_timeout = 1
+    _limits(swarm, "w", stall_minutes=1 / 60, grace_minutes=1 / 60)  # one second each
+    daemon = Daemon(swarm, {"fake": FakeBackend(QUIET)})
     daemon.step()
     proc = daemon.turns["w"].proc
     _run_until(daemon, lambda s: s["members"]["w"].get("turns") == 1 and not daemon.turns)
     assert proc.poll() is not None
-    last = swarm.messages(0)[-1]
-    assert last["agent"] == "openswarm" and "longer than" in last["text"]
+    posts = [m["text"] for m in swarm.messages(0) if m["agent"] == "openswarm"]
+    assert "[stalled] w has shown no output and no CPU use" in posts[0] and posts[0].startswith("@coordinator")
+    assert "[error]" in posts[1] and "no output and no CPU use" in posts[1] and "limits" in posts[1]
+    member = swarm.read_state()["members"]["w"]
+    assert member["state"] == "waiting" and member.get("stalled_since") is None
+
+
+class HeartbeatBackend(FakeBackend):
+    def is_heartbeat(self, event):
+        return event.get("heartbeat") is True
+
+
+def test_heartbeats_are_not_progress(tmp_path):
+    swarm = Swarm.create("t", cwd=str(tmp_path))
+    _add(swarm, "w")
+    _limits(swarm, "w", stall_minutes=2 / 60, grace_minutes=1 / 60)
+    beats = "import time\nfor i in range(300):\n    print('{\"heartbeat\": true}', flush=True); time.sleep(0.2)"
+    daemon = Daemon(swarm, {"fake": HeartbeatBackend(beats)})
+    daemon.step()
+    _run_until(daemon, lambda s: s["members"]["w"].get("turns") == 1 and not daemon.turns)
+    assert "no output and no CPU use" in swarm.read_state()["members"]["w"]["error"]
+
+
+def test_busy_turns_are_not_stopped(tmp_path, monkeypatch):
+    import openswarm.daemon as daemon_mod
+    import openswarm.watchdog as watchdog_mod
+    monkeypatch.setattr(watchdog_mod, "CPU_SAMPLE_SECONDS", 0.5)
+    swarm = Swarm.create("t", cwd=str(tmp_path))
+    for name in ("printer", "spinner"):
+        _add(swarm, name)
+        _limits(swarm, name, stall_minutes=2 / 60, grace_minutes=1 / 60)  # quiet for 2 s would be a stall
+    backends = {"fake": FakeBackend(PRINTING), "spin": FakeBackend(SPINNING)}
+    with swarm.edit() as st:
+        st["members"]["spinner"]["backend"] = "spin"
+    daemon = Daemon(swarm, backends)
+    deadline = time.time() + 6
+    while time.time() < deadline:
+        daemon.step()
+        time.sleep(0.1)
+    assert set(daemon.turns) == {"printer", "spinner"}, "output or CPU use keeps a turn alive"
+    assert not [m for m in swarm.messages(0) if m["agent"] == "openswarm"]
+    for t in daemon.turns.values():
+        daemon_mod._terminate(t.proc.pid, force=True)
+
+
+def test_raising_limits_clears_a_warning_and_the_cap_still_applies(tmp_path):
+    swarm = Swarm.create("t", cwd=str(tmp_path))
+    _add(swarm, "w")
+    _limits(swarm, "w", stall_minutes=1 / 60, grace_minutes=3 / 60)
+    daemon = Daemon(swarm, {"fake": FakeBackend(QUIET)})
+    daemon.step()
+    _run_until(daemon, lambda s: s["members"]["w"].get("stalled_since"))
+    _limits(swarm, "w", stall_minutes=10, grace_minutes=10)  # the boss gives it room
+    _run_until(daemon, lambda s: s["members"]["w"].get("stalled_since") is None)
+    assert "w" in daemon.turns and daemon.turns["w"].stopped_at is None
+    _limits(swarm, "w", max_minutes=1 / 60, stall_minutes=0)  # the cap stops even a busy turn
+    _run_until(daemon, lambda s: s["members"]["w"].get("turns") == 1 and not daemon.turns)
+    assert "max_minutes" in swarm.read_state()["members"]["w"]["error"]
+
+
+def test_limits_resolution(monkeypatch):
+    from openswarm import watchdog
+    for var in list(watchdog.ENV.values()) + ["OPENSWARM_TURN_TIMEOUT"]:
+        monkeypatch.delenv(var, raising=False)
+    assert watchdog.effective() == watchdog.DEFAULTS
+    monkeypatch.setenv("OPENSWARM_TURN_TIMEOUT", "7200")  # the older setting, in seconds
+    monkeypatch.setenv("OPENSWARM_STALL_MINUTES", "30")
+    assert watchdog.effective() == {"stall_minutes": 30, "grace_minutes": 10, "max_minutes": 120}
+    assert watchdog.effective({"limits": {"stall_minutes": 45}})["stall_minutes"] == 45
+    with pytest.raises(ValueError, match="unknown limit"):
+        watchdog.clean({"stall": 3})
+    with pytest.raises(ValueError):
+        watchdog.clean({"max_minutes": -1})
+    with pytest.raises(ValueError):
+        watchdog.clean({"grace_minutes": 0})
+    assert watchdog.clean({"max_minutes": 0, "stall_minutes": "15"}) == {"max_minutes": 0, "stall_minutes": 15}
+    assert watchdog.span(45) == "45 s" and watchdog.span(600) == "10 min" and watchdog.span(7500) == "2 h 5 min"
+
+
+def test_cpu_time_parsing():
+    from openswarm.watchdog import cpu_seconds
+    assert cpu_seconds("0:01.50") == 1.5
+    assert cpu_seconds("01:02:03") == 3723
+    assert cpu_seconds("2-00:00:01") == 172801
 
 
 def test_parallel_turns_are_capped(tmp_path):
@@ -368,7 +463,8 @@ def test_harness_details_stay_in_their_modules():
 
     import openswarm
     root = Path(openswarm.__file__).parent
-    core = [root / f"{m}.py" for m in ("daemon", "store", "web", "watch", "workspace", "cli", "server", "progress")]
+    core = [root / f"{m}.py" for m in ("daemon", "store", "web", "watch", "workspace", "cli", "server", "progress",
+                                       "watchdog")]
     core.append(root / "static" / "board.html")
     pattern = re.compile(r"claude|codex|\bdsh\b|deepseek|\bagy\b|antigravity|gemini", re.I)
     leaks = [f"{p.name}:{i}: {line.strip()}" for p in core

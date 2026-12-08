@@ -267,11 +267,15 @@ OpenSwarm 刻意保持精简：约 2000 行 Python 和一个 HTML 页面，不�
 | `OPENSWARM_CLAUDE_TOOLS` | | safe 模式下 Claude 工作者额外允许运行的命令：`tests`（常用的测试和构建命令）和 Claude Code 权限规则，用逗号分隔，例如 `tests,Bash(./scripts/check.sh:*)` |
 | `OPENSWARM_WAIT_TIMEOUT` | `600` | 协调者单次等待的最长时间（秒）。客户端会提前中断工具调用时，把它调低 |
 | `OPENSWARM_MAX_PARALLEL` | `8` | 同时运行的工作者回合数上限，其余被唤醒的工作者排队等待 |
-| `OPENSWARM_TURN_TIMEOUT` | `3600` | 单个工作者回合最长运行时间（秒），超时后停止并以 `[error]` 报告 |
+| `OPENSWARM_STALL_MINUTES` | `20` | 工作者的一轮多少分钟既没有输出也没有占用 CPU，就算卡住，并向它的上级发 `[stalled]`（`0`：不检查） |
+| `OPENSWARM_STALL_GRACE_MINUTES` | `10` | 发出 `[stalled]` 后再等多少分钟停止这一轮，期间恢复活动或被延长则不停止 |
+| `OPENSWARM_MAX_TURN_MINUTES` | `360` | 单轮最长时间，无论是否忙碌（`0`：不限）。旧的 `OPENSWARM_TURN_TIMEOUT`（秒）仍然有效 |
 | `OPENSWARM_CLAUDE_BIN` | 能找到的最新版 Claude Code（PATH 上的 `claude`，或 Claude 桌面应用自带的版本） | 运行 Claude 工作者的 Claude Code 程序 |
 | `OPENSWARM_AGY_TOOLS` | | safe 模式下 Antigravity 工作者额外允许运行的命令：`tests` 和 agy 权限规则，用逗号分隔，例如 `tests,command(python3)` |
 | `OPENSWARM_CODEX_BIN` | 能找到的最新版 Codex（PATH 上的 `codex`，或 ChatGPT、Codex 桌面应用自带的版本） | 运行 Codex 工作者的 Codex 程序 |
 | `OPENSWARM_HOME` | `~/.openswarm` | swarm 数据的保存位置 |
+
+其中三项回合限制（`STALL`、`STALL_GRACE`、`MAX_TURN`）只是初始值：协调者可以随时为任何工作者修改（`add` 时传 `limits`，或用 `swarm{action:"limits"}`，对正在运行的这一轮也立即生效），即使一开始设得不合适，也不需要用户来改。
 
 ## 🩹 常见问题排查
 

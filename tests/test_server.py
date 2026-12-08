@@ -1,4 +1,5 @@
 import asyncio
+import time
 import json
 import subprocess
 
@@ -158,3 +159,19 @@ def test_string_arguments_are_accepted():
     same = json.dumps({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "x", "arguments": {"a": 1}}})
     assert compat.lenient_line(same) == same
     assert compat.lenient_line("not json") == "not json"
+
+
+def test_coordinator_sets_limits(env):
+    mcp = server_mod.build_server()
+    call(mcp, "swarm", action="add", title="t", name="w", brief="b", limits={"stall_minutes": 45})
+    swarm = Swarm.find(Swarm.list_all()[0]["id"])
+    assert swarm.read_state()["members"]["w"]["limits"] == {"stall_minutes": 45}
+    out = call(mcp, "swarm", action="limits", name="w", limits={"max_minutes": 0})
+    assert out["limits"]["w"]["stall_minutes"] == 45 and out["limits"]["w"]["max_minutes"] == 0
+    assert call(mcp, "swarm", action="limits", name="w")["status"] == "current"
+    row = [m for m in call(mcp, "swarm", action="status")["members"] if m["name"] == "w"][0]
+    assert row["limits"]["stall_minutes"] == 45 and row["limits"]["max_minutes"] == 0
+    with pytest.raises(Exception, match="unknown limit"):
+        call(mcp, "swarm", action="limits", name="w", limits={"stall": 1})
+    with pytest.raises(Exception, match="name is required"):
+        call(mcp, "swarm", action="limits", limits={"stall_minutes": 5})
