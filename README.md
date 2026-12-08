@@ -57,7 +57,7 @@ React screens, one for the tests, and a reviewer.
 # 1. Install the command (once; upgrade later with: uv tool upgrade openswarm-mcp)
 uv tool install git+https://github.com/neumyor/OpenSwarm
 
-# 2a. Claude Code. Add -e OPENSWARM_CLAUDE_TOOLS=tests to let workers run your tests.
+# 2a. Claude Code
 claude mcp add openswarm -s user -e OPENSWARM_BACKEND=claude -- "$(uv tool dir --bin)/openswarm" serve
 
 # 2b. Codex (then set tool_timeout_sec = 900 under [mcp_servers.openswarm] in ~/.codex/config.toml)
@@ -302,15 +302,16 @@ Set these as env vars on the MCP server entry:
 | Variable | Default | Meaning |
 |---|---|---|
 | `OPENSWARM_BACKEND` | the harness you run in, else the first of `claude`, `codex`, `dsh`, `agy` found | Default worker CLI |
-| `OPENSWARM_WORKER_MODE` | `safe` | `safe`: Claude workers may edit files and run git; Codex and dsh workers run in their `workspace-write` sandbox. `full`: workers skip every permission check. Only use it in a disposable checkout or container. |
-| `OPENSWARM_CLAUDE_TOOLS` | | Extra commands for Claude workers in safe mode: `tests` (common test and build commands) and/or Claude Code permission rules, comma-separated, e.g. `tests,Bash(./scripts/check.sh:*)` |
+| `OPENSWARM_WORKER_ALLOW` | `web,run` | What every worker may do besides editing files in its own folders and using git: `web` (search and read the web), `run` (run any command in its CLI's sandbox, which writes only in the worker's folders and cannot read credentials such as `~/.ssh`). Comma-separated; empty for neither. Set it once: a running swarm never waits for anyone to grant a permission. See [docs/harnesses.md](docs/harnesses.md#what-workers-may-do). |
+| `OPENSWARM_WORKER_MODE` | `safe` | `full`: workers skip every permission check and sandbox. Only use it in a disposable checkout or container. |
+| `OPENSWARM_CLAUDE_TOOLS` | | Commands Claude workers may run outside the sandbox: `tests` (common test and build commands) and/or Claude Code permission rules, comma-separated, e.g. `Bash(docker:*)` |
 | `OPENSWARM_WAIT_TIMEOUT` | `600` | Longest coordinator wait, in seconds. Lower it for clients that cut tool calls off early. |
 | `OPENSWARM_MAX_PARALLEL` | `8` | Most worker turns that run at the same time. Other woken workers wait for a free slot. |
 | `OPENSWARM_STALL_MINUTES` | `20` | Minutes without output or CPU use before a worker's turn counts as stuck and its boss gets a `[stalled]` post (`0`: never) |
 | `OPENSWARM_STALL_GRACE_MINUTES` | `10` | Minutes after `[stalled]` before the turn is stopped, unless it becomes active or is extended |
 | `OPENSWARM_MAX_TURN_MINUTES` | `360` | Cap on any one turn, however busy (`0`: none). The older `OPENSWARM_TURN_TIMEOUT` (seconds) still works |
 | `OPENSWARM_CLAUDE_BIN` | the newest Claude Code found (`claude` on PATH, or the copy bundled with the Claude desktop app) | Which Claude Code binary runs Claude workers |
-| `OPENSWARM_AGY_TOOLS` | | Extra commands Antigravity workers may run in safe mode: `tests` and/or agy permission rules, comma-separated, e.g. `tests,command(python3)` |
+| `OPENSWARM_AGY_TOOLS` | | More agy permission rules for Antigravity workers, comma-separated; `tests` is the test preset. Mostly useful without `run`, e.g. `tests,command(python3)` |
 | `OPENSWARM_CODEX_BIN` | the newest Codex found (`codex` on PATH, or the copy bundled with the ChatGPT or Codex desktop app) | Which Codex binary runs Codex workers |
 | `OPENSWARM_HOME` | `~/.openswarm` | Where swarms are stored |
 
@@ -326,9 +327,10 @@ say which program and model ran and what usually fixes it. The most common cause
 - **`Not logged in`:** the worker CLI needs its own login. Run it once in a terminal and log in.
 - **`does not support <model>`:** the worker CLI is too old for the model. Update it, or point
   `OPENSWARM_CLAUDE_BIN` / `OPENSWARM_CODEX_BIN` at a newer one.
-- **Workers ask you to run their scripts (`[need-run]`):** Claude workers in safe mode may only
-  edit files and run git. Allow what the work needs with `OPENSWARM_CLAUDE_TOOLS`
-  (e.g. `tests,Bash(python3:*)`), or use Codex or dsh workers.
+- **A worker is `[blocked]` by a refused command:** by default workers run commands in a sandbox
+  that writes only in their own folders. If the work needs more (a command that must run outside
+  the sandbox, such as `docker`), allow it with `OPENSWARM_CLAUDE_TOOLS` or `OPENSWARM_AGY_TOOLS`,
+  or give that step to a Codex or dsh worker.
 
 Everything else, from stuck swarms to an empty progress panel, is in
 [docs/troubleshooting.md](docs/troubleshooting.md).
@@ -351,9 +353,10 @@ The [docs](docs/README.md) folder holds what we have learned so far, written for
 roughly what four separate agent runs cost. Parked workers cost nothing. Keep swarms lean:
 add workers only for pieces that can really move in parallel.
 
-**Is it safe?** By default, workers can edit files in their working directory and run
-git (Claude Code), or run inside their CLI's `workspace-write` sandbox (Codex, dsh).
-Nothing gets more access unless you set `OPENSWARM_WORKER_MODE=full`.
+**Is it safe?** By default, workers edit files and run commands only inside their CLI's
+sandbox: writes stay in their own folders, and credentials such as `~/.ssh` cannot be read
+(Claude Code, Antigravity). They can use the web; set `OPENSWARM_WORKER_ALLOW=run` to keep them
+offline. Nothing gets past the sandbox unless you set `OPENSWARM_WORKER_MODE=full`.
 
 **Can I resume a swarm after a restart?** Yes. Ask your agent to `swarm{action:"list"}`
 and `resume`. Workers that were interrupted continue where they stopped.

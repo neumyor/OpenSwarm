@@ -8,8 +8,8 @@ import os
 import shutil
 import sys
 
-from .base import (SERVER_NAME, Backend, Launch, TurnResult, executable_file, existing, git_common_dir, json_lines,
-                   newest, readable, tail, worker_mode)
+from .base import (SERVER_NAME, Backend, Launch, TurnResult, capabilities, executable_file, existing, git_common_dir,
+                   json_lines, newest, readable, tail, worker_mode)
 
 
 def _toml_str(value: str) -> str:
@@ -54,10 +54,14 @@ class CodexBackend(Backend):
                 # need approval, so the swarm tools are approved up front; the sandbox decides the rest.
                 "-c", f'mcp_servers.{SERVER_NAME}.default_tools_approval_mode="approve"',
                 "-c", 'approval_policy="never"']
+        web = "web" in capabilities()
+        if web:
+            argv += ["-c", 'web_search="live"']  # current results, not a cached index
         if worker_mode() == "full":
             argv += ["--dangerously-bypass-approvals-and-sandbox"]
         else:
-            argv += ["--sandbox", "workspace-write"]
+            # Commands always run in the sandbox (Codex has no mode without them), online with `web`.
+            argv += ["--sandbox", "workspace-write", "-c", f"sandbox_workspace_write.network_access={str(web).lower()}"]
             # Codex keeps .git read-only even inside the workspace; workers need it to commit.
             git_dir = git_common_dir(member["cwd"])
             if git_dir:

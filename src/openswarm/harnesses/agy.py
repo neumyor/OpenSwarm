@@ -9,7 +9,10 @@ What is special about agy, and handled here:
   with the worker's identity (``OPENSWARM_DIR``, ``OPENSWARM_MEMBER``) in its environment,
   agy passes its environment to the servers it starts, and the server binds to that worker.
 - Headless, it denies every tool that would ask (``--mode accept-edits`` does not apply in
-  print mode), so permissions are granted per run with ``--settings``.
+  print mode), so permissions are granted per run with ``--settings``. Its ``--sandbox``
+  lets commands write and read only the folders those rules name.
+- It runs commands in the first ``--add-dir`` folder, not the one it started in, so other
+  folders are granted by rules instead.
 - When a tool is refused it ends the whole turn without a word; ``parse`` reports that.
 - Its stream names tools in its own way (``run_command``, ``call_mcp_tool``), spells their
   parameters in CamelCase, sends replies in pieces, and cuts long arguments short.
@@ -26,8 +29,8 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .base import (PROMPT_ARG, SAFE_GIT, SERVER_NAME, Backend, Launch, TurnResult, executable_file, extra_tools,
-                   json_lines, readable, tail, worker_mode)
+from .base import (PROMPT_ARG, SAFE_GIT, SERVER_NAME, Backend, Launch, TurnResult, capabilities, executable_file,
+                   extra_tools, git_dir_outside, json_lines, readable, tail, worker_mode)
 
 # Commands that only read. A headless agy ends its whole turn when one command is refused,
 # so even a look around must be allowed.
@@ -145,15 +148,25 @@ class AgyBackend(Backend):
     # ---- permissions ----------------------------------------------------------
 
     @staticmethod
-    def allowed(cwd: str = "") -> list[str]:
+    def allowed(cwd: str = "", run: bool = False, shared: list[str] | tuple[str, ...] = ()) -> list[str]:
         """Permission rules for safe mode: the swarm tools, writing in the worker's own
-        folder, git, read-only commands, and ``OPENSWARM_AGY_TOOLS`` (comma-separated agy
-        rules such as ``command(python3)``; ``tests`` is the test preset)."""
+        folder (and its git directory), reading the ``shared`` folders, git and read-only
+        commands (every command with ``run``, which also puts them in agy's sandbox), and
+        ``OPENSWARM_AGY_TOOLS`` (comma-separated agy rules such as ``command(python3)``;
+        ``tests`` is the test preset). In the sandbox, these folders are also all that
+        commands may write and read outside the worker's folder."""
+        def both(paths):  # as given and as the sandbox sees them (/tmp is a link on macOS)
+            return dict.fromkeys(q for p in paths if p for q in (p, os.path.realpath(p)))
+
         rules = [f"mcp({SERVER_NAME}/*)"]
-        for folder in dict.fromkeys(p for p in (cwd, os.path.realpath(cwd) if cwd else "") if p):
-            rules.append(f"write_file({folder})")
-        rules += [f"command(git {cmd})" for cmd in SAFE_GIT]
-        rules += [f"command({cmd})" for cmd in READ_ONLY_COMMANDS]
+        # A worktree's git directory lies outside its folder; committing writes there.
+        rules += [f"write_file({folder})" for folder in both([cwd, git_dir_outside(cwd) if cwd else None])]
+        rules += [f"read_file({folder})" for folder in both(shared)]
+        if run:
+            rules.append("command(*)")
+        else:
+            rules += [f"command(git {cmd})" for cmd in SAFE_GIT]
+            rules += [f"command({cmd})" for cmd in READ_ONLY_COMMANDS]
         return rules + extra_tools("OPENSWARM_AGY_TOOLS", "command({})")
 
     # ---- a turn ------------------------------------------------------------------
@@ -167,18 +180,22 @@ class AgyBackend(Backend):
         if worker_mode() == "full":
             argv += ["--dangerously-skip-permissions"]
         else:
-            argv += ["--settings", json.dumps({"permissions": {"allow": self.allowed(member["cwd"])}})]
-        for shared in member.get("shared_dirs", []):
-            argv += ["--add-dir", shared]
+            run = "run" in capabilities()
+            # agy's sandbox keeps commands to the folders its write_file rules name, away from
+            # credentials and offline (its own search_web tool still works).
+            rules = self.allowed(member["cwd"], run, member.get("shared_dirs", []))
+            argv += (["--sandbox"] if run else []) + ["--settings", json.dumps({"permissions": {"allow": rules}})]
+        # The shared folders are granted by read_file rules, not --add-dir: agy runs commands in
+        # the first folder given with --add-dir instead of the worker's own.
         if member.get("model"):
             argv += ["--model", member["model"]]
         return Launch(argv, dict(os.environ), prompt_on_stdin=False)
 
     def hint(self, error):
         if "was not allowed" in error:
-            return ("Allow what the worker needs with OPENSWARM_AGY_TOOLS on the MCP server entry (agy permission "
-                    "rules, e.g. tests,command(python3)), then restart the harness and retry the worker; or use "
-                    "OPENSWARM_WORKER_MODE=full in a throwaway checkout.")
+            return ("Let workers run commands in agy's sandbox with OPENSWARM_WORKER_ALLOW=web,run (the default), or "
+                    "allow single commands with OPENSWARM_AGY_TOOLS (agy rules, e.g. command(python3)), on the MCP "
+                    "server entry; then restart the harness and retry the worker.")
         return ""
 
     def parse(self, stdout, stderr, returncode):

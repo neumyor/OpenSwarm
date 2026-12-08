@@ -75,22 +75,28 @@ worker with `swarm{action:"limits", name, limits:{"max_minutes": 0}}`, or split 
 
 ## Workers cannot do their job
 
-### Claude workers cannot run tests or scripts
+### A worker cannot run a command or reach the web
 
-In safe mode, Claude workers may only edit files and run git. Workers asking the
-coordinator to run things for them (`[need-run]` posts) is the sign. Set
-`OPENSWARM_CLAUDE_TOOLS` on the MCP server entry: `tests` for common test and build
-commands, plus Claude Code permission rules for anything else
-(`tests,Bash(python3:*),Bash(./scripts/check.sh:*)`). Restart the harness afterwards.
-Or use Codex or dsh workers, or `OPENSWARM_WORKER_MODE=full` in a throwaway environment.
-See [playbook.md](playbook.md#running-code-give-workers-what-the-work-needs).
+Workers run commands in their CLI's sandbox and use the web unless
+`OPENSWARM_WORKER_ALLOW` leaves `run` or `web` out (`status` shows `worker_access`). If
+workers ask the coordinator to run things for them (`[need-run]`), check that setting on
+the MCP server entry and that your OpenSwarm is up to date (`uv tool upgrade
+openswarm-mcp`), then restart the harness.
 
-### `agy was not allowed to run command "…" and stopped the turn`
+A command refused inside the sandbox (`Operation not permitted`) is writing or reading
+outside the worker's folders. That is the sandbox working; brief the worker to keep its
+files in its own folder. For a command that cannot run sandboxed at all (`docker`), add a
+permission rule: `OPENSWARM_CLAUDE_TOOLS=Bash(docker:*)` for Claude workers, or give the
+step to a Codex or dsh worker. See [harnesses.md](harnesses.md#what-workers-may-do).
 
-A headless Antigravity worker ends its whole turn when one command is refused. Add
-the command to `OPENSWARM_AGY_TOOLS` as an agy rule (`command(python3)`; `tests` for
-common test commands) on the MCP server entry, restart the harness, and wake the worker
-again. See [harnesses.md](harnesses.md#antigravity-cli).
+### `agy was not allowed to run … and stopped the turn`
+
+A headless Antigravity worker ends its whole turn when one tool call is refused. With
+`run` (the default) every command is allowed inside its sandbox, so this means it asked
+to leave the sandbox (`unsandboxed`) or to read a folder outside its own. Without `run`,
+add the command to `OPENSWARM_AGY_TOOLS` as an agy rule (`command(python3)`; `tests` for
+common test commands). Restart the harness and wake the worker again. See
+[harnesses.md](harnesses.md#antigravity-cli).
 
 ### Codex workers cannot post or commit
 

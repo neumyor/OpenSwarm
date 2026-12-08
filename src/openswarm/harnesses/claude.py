@@ -13,20 +13,46 @@ import sys
 import uuid
 from typing import Any
 
-from .base import (SAFE_GIT, SERVER_NAME, Backend, Launch, TurnResult, executable_file, existing, extra_tools,
-                   json_lines, newest, readable, tail, worker_mode)
+from .base import (SAFE_GIT, SERVER_NAME, Backend, Launch, TurnResult, capabilities, executable_file, existing,
+                   extra_tools, json_lines, newest, readable, tail, worker_mode)
 
 
-def safe_tools() -> list[str]:
+def safe_tools(caps: frozenset[str] = frozenset()) -> list[str]:
     """Tools a Claude worker may use without asking in ``safe`` mode: the swarm tools,
-    the git commands needed to inspect and commit its own work, and whatever the
-    user adds in ``OPENSWARM_CLAUDE_TOOLS``: comma-separated permission rules
-    (e.g. ``Bash(pytest:*)``), where the word ``tests`` stands for the test preset."""
+    the git commands needed to inspect and commit its own work, the web tools with the
+    ``web`` capability, and whatever the user adds in ``OPENSWARM_CLAUDE_TOOLS``:
+    comma-separated permission rules (e.g. ``Bash(pytest:*)``), where the word
+    ``tests`` stands for the test preset. (With ``run``, the sandbox allows every
+    other command; see ``settings``.)"""
     tools = [f"mcp__{SERVER_NAME}"]
     for cmd in SAFE_GIT:
         # Also the `git -C <dir> ...` form, which reviewers use to look into other workers' worktrees.
         tools += [f"Bash(git {cmd}:*)", f"Bash(git -C * {cmd})", f"Bash(git -C * {cmd} *)"]
+    if "web" in caps:
+        tools += ["WebSearch", "WebFetch"]
     return tools + extra_tools("OPENSWARM_CLAUDE_TOOLS", "Bash({}:*)")
+
+
+# Credentials a worker never needs to read. Denied to the Read tool and, under the
+# sandbox, to every command, so a worker that reads a hostile web page cannot send them out.
+SECRETS = ("~/.ssh", "~/.aws", "~/.gnupg", "~/.config/gh", "~/.config/gcloud", "~/.docker", "~/.kube",
+           "~/.netrc", "~/.git-credentials", "~/.npmrc", "~/.pypirc")
+
+
+def settings(caps: frozenset[str]) -> dict[str, Any]:
+    """The ``--settings`` of a safe-mode worker. With ``run``, commands run in Claude
+    Code's sandbox (writes only in the worker's folders) and need no approval; with
+    ``web`` as well, the sandbox lets them reach the network."""
+    out: dict[str, Any] = {"permissions": {"deny": [rule for path in SECRETS
+                                                    for rule in (f"Read({path})", f"Read({path}/**)")]}}
+    if "run" in caps:
+        out["sandbox"] = {"enabled": True, "autoAllowBashIfSandboxed": True, "allowUnsandboxedCommands": False}
+        if "web" in caps:
+            out["sandbox"]["network"] = {"allowedDomains": ["*"]}
+    if "web" in caps:
+        # WebFetch first asks claude.ai whether a domain is safe; that fails behind other API providers.
+        out["skipWebFetchPreflight"] = True
+    return out
 
 
 def _result_event(text: str) -> dict[str, Any] | None:
@@ -100,7 +126,9 @@ class ClaudeBackend(Backend):
         if worker_mode() == "full":
             argv += ["--permission-mode", "bypassPermissions"]
         else:
-            argv += ["--permission-mode", "acceptEdits", "--allowedTools", *safe_tools()]
+            caps = capabilities()
+            argv += ["--permission-mode", "acceptEdits", "--settings", json.dumps(settings(caps)),
+                     "--allowedTools", *safe_tools(caps)]
         for shared in member.get("shared_dirs", []):
             argv += ["--add-dir", shared]  # read the main checkout and the other workers' workspaces
         if member.get("model"):

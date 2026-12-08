@@ -45,6 +45,40 @@ swarm{action:"add", name:"lengths", backend:"agy", workspace:"worktree", brief:"
 swarm{action:"add", name:"reviewer", backend:"claude", model:"sonnet", brief:"..."}
 ```
 
+## What workers may do
+
+Every worker may edit files in its own folders, use git and the swarm tools. Beyond that,
+`OPENSWARM_WORKER_ALLOW` (default `web,run`) gives every worker the same two
+capabilities, set once by the user. Nothing is granted while a swarm runs, so a swarm
+never waits for a person to approve a permission:
+
+- `web`: search and read the web.
+- `run`: run any command (build a figure, run the tests, a script) inside the CLI's own
+  sandbox, which writes only in the worker's folders. In Claude Code and Antigravity the
+  sandbox also cannot read credentials (`~/.ssh`, `~/.aws`, `~/.config/gh`, …).
+
+Each harness module turns them into its CLI's settings. All of this was tried live
+(December 2026), including committing from a git worktree inside the sandbox:
+
+| | `run` | `web` | Without `web` |
+|---|---|---|---|
+| Claude Code | `--settings` turns on its sandbox; sandboxed commands need no approval | `WebSearch`, `WebFetch`; the sandbox may reach any host | Commands are offline; no web tools |
+| Codex | Always: commands run in `workspace-write` | The sandbox may reach the network; `web_search="live"` | Commands are offline. Codex's own search tool stays on |
+| DeepSeek Harness | Always: commands run in `workspace-write` | On already | Its web tools and network stay on: dsh has no switch for them |
+| Antigravity CLI | `--sandbox` and `command(*)` | Its `search_web` tool; commands stay offline | `search_web` stays on |
+
+Without `run`, Claude Code workers may only run git (plus `OPENSWARM_CLAUDE_TOOLS`), and
+Antigravity workers git and read-only commands (plus `OPENSWARM_AGY_TOOLS`).
+
+**Why not a switch per worker:** permissions are command-line settings, so a grant
+only takes effect on the next turn. A worker that needed one would stop, ask, and wait
+for the coordinator, which only answers while it is waiting on the board. Giving everyone
+the user's chosen set up front removes the wait; the sandbox is what keeps it safe.
+
+**Lesson from real runs:** before this, Claude Code workers could run nothing but git. A
+figure author edited its plotting script but could not render the figure, and research
+workers could not open a web page: the coordinator ended up running their commands.
+
 ## Claude Code
 
 **How it runs:** `claude -p --output-format stream-json --verbose`, with the swarm's
@@ -61,22 +95,28 @@ worker turn failed until OpenSwarm compared versions.
 its credentials (the Claude desktop app), the app's provider variables are removed from
 the worker's environment so the CLI uses its own login.
 
-**Permissions (safe mode, the default):** edit files in its folder, run a short list of
-git commands (including `git -C <dir> show/diff/log`, which reviewers use to read other
-workers' worktrees), and use the swarm tools. Nothing else runs without
-`OPENSWARM_CLAUDE_TOOLS`:
+**Permissions (safe mode, the default):** edit files, the swarm tools, git commands
+(including `git -C <dir> show/diff/log`, which reviewers use to read other workers'
+worktrees), and, with `run`, every other command in Claude Code's sandbox:
 
-- `tests` adds common test and build commands (pytest, `python -m unittest`,
-  `python -m doctest`, npm/pnpm/yarn test, go test, cargo test, make…).
-- Anything else is a Claude Code permission rule, comma-separated:
-  `tests,Bash(python3:*),Bash(./scripts/check.sh:*)`.
+```json
+{"sandbox": {"enabled": true, "autoAllowBashIfSandboxed": true, "allowUnsandboxedCommands": false,
+             "network": {"allowedDomains": ["*"]}},
+ "permissions": {"deny": ["Read(~/.ssh)", "Read(~/.ssh/**)", "..."]},
+ "skipWebFetchPreflight": true}
+```
 
-**Lesson from a real run:** a 13-worker data-analysis swarm ran Claude workers with
-only the `tests` preset. They could write scripts but not run them, so 66 posts were
-`[need-run]` requests for the coordinator to run a script and paste the output back.
-For work that runs code (analysis, scripts, notebooks), allow the commands the work
-needs (for example `Bash(python3:*)`), or use Codex or dsh workers, which run commands
-in a sandbox.
+`network` and `skipWebFetchPreflight` come with `web` (WebFetch otherwise first asks
+claude.ai whether a domain is safe, which fails behind other API providers). The sandbox
+can write in the worker's folder and the folders passed with `--add-dir` (the main
+checkout and the other workspaces), so commits from a git worktree work.
+`OPENSWARM_CLAUDE_TOOLS` adds permission rules for commands that cannot run sandboxed,
+comma-separated (`Bash(docker:*)`; `tests` adds common test and build commands).
+
+**Lesson from a real run:** a 13-worker data-analysis swarm ran Claude workers before
+`run` existed, with only the `tests` preset. They could write scripts but not run them,
+so 66 posts were `[need-run]` requests for the coordinator to run a script and paste the
+output back. With `run` (the default now) they run their own scripts in the sandbox.
 
 **Fork:** `fork:"<member>"` or `fork:"coordinator"` starts a Claude worker from an
 existing conversation (`--resume … --fork-session`). Forking the coordinator works when
@@ -107,8 +147,9 @@ model; tool calls, resume and the board all worked with it.
    passes the repository's git directory with `--add-dir`, for plain checkouts and
    worktrees alike.
 
-**Sandbox:** `workspace-write` in safe mode; `--dangerously-bypass-approvals-and-sandbox`
-in full mode. Codex refuses some commands on its own (for example `rm -f`), whatever the
+**Sandbox:** `workspace-write` in safe mode, online with `web`
+(`sandbox_workspace_write.network_access=true`); `--dangerously-bypass-approvals-and-sandbox`
+in full mode. The sandbox can read the whole disk, credentials included. Codex refuses some commands on its own (for example `rm -f`), whatever the
 mode.
 
 **Fork:** `fork:"<member>"` from another Codex worker uses `codex exec fork`. Not yet
@@ -119,7 +160,9 @@ tested live.
 **How it runs:** `dsh --profile headless --json --permission-mode workspace-write
 --approval-policy never`, resumed with `--session-id`. The swarm's MCP server (and the
 worker's model, if it has one) is attached with a Cordis patch file written next to the
-swarm.
+swarm. Commands run in the `workspace-write` sandbox, which reaches the network, and its
+`web_search` and `web_fetch` tools are on, whatever `OPENSWARM_WORKER_ALLOW` says:
+disabling their plugins in the patch did not remove them.
 
 **Model:** written `<provider>/<model>` as configured in this machine's dsh headless
 profile. Provider names are whatever the user called them in dsh and differ from machine
@@ -177,9 +220,14 @@ ask, and `--mode accept-edits` does not apply in print mode. OpenSwarm passes al
 rules with `--settings`:
 
 - `mcp(openswarm/*)` for the swarm tools;
-- `write_file(<the worker's folder>)` so it can edit its own files;
-- `command(git …)` for the same git commands Claude workers get;
-- read-only commands (`ls`, `cat`, `grep`, `head`, …);
+- `write_file(<the worker's folder>)`, and the repository's git directory when it lies
+  outside (a worktree), so it can edit and commit;
+- `read_file(<folder>)` for the main checkout and the other workspaces;
+- with `run`: `command(*)` and `--sandbox`. The sandbox lets commands write and read
+  only the folders those rules name, keeps them offline, and refuses to run a command
+  outside it (a headless agy cannot ask, so a `BypassSandbox` retry is denied);
+- without `run`: `command(git …)` for the same git commands Claude workers get, and
+  read-only commands (`ls`, `cat`, `grep`, `head`, …);
 - `OPENSWARM_AGY_TOOLS`: more rules, comma-separated, such as `command(python3)`;
   `tests` adds the common test and build commands.
 
@@ -197,6 +245,10 @@ agy checks each part of a chained command (`ls && cat x || true`) on its own.
    refused and ended empty as `[error] … agy was not allowed to run command "…"`,
    with a hint about `OPENSWARM_AGY_TOOLS`.
 3. *Edits were refused* until the worker's folder got a `write_file(...)` rule.
+4. *Commands ran in the wrong folder.* agy runs commands in the first folder given with
+   `--add-dir`, not the one it started in, so a worker in a worktree ran `git commit` in
+   the main checkout. OpenSwarm now grants the shared folders with `read_file(...)`
+   rules instead of `--add-dir`.
 
 **Full mode:** `--dangerously-skip-permissions`.
 

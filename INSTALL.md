@@ -84,28 +84,24 @@ Pick the **worker backend**, written as `<BACKEND>` below:
 2. Otherwise, the first one that passed, in the order `claude`, `codex`, `dsh`, `agy`.
 3. If none passed, stop and tell the user: "OpenSwarm needs one of Claude Code, Codex, DeepSeek Harness or the Antigravity CLI installed and logged in to run workers. Install one, log in, and ask me again."
 
-## Step 3: Ask the user one question (Claude Code and Antigravity workers only)
+## Step 3: Ask the user one question
 
-Skip this step unless `<BACKEND>` is `claude` or `agy`. Codex and dsh workers already
-run commands inside their own sandbox.
+By default, workers can search and read the web and run commands (tests, builds,
+scripts) inside their CLI's sandbox, which writes only in the worker's own folders.
+Ask the user exactly this:
 
-By default, Claude Code workers may edit files and run git, but they cannot run
-any other command, so they cannot run the project's tests. Ask the user exactly this:
+> OpenSwarm's workers can search the web and run commands in a sandbox that only
+> writes in their own folders. Keep that, or keep workers offline?
 
-> Should OpenSwarm's Claude Code workers be allowed to run your test and build
-> commands (pytest, npm test, go test, cargo test, make and similar) without asking?
-> They can then check their own work, but these commands run your project's code.
-
-- If the user says yes, add `OPENSWARM_CLAUDE_TOOLS=tests` (Claude Code workers) or
-  `OPENSWARM_AGY_TOOLS=tests` (Antigravity workers) to the env in Step 4.
-- If the user says no, or does not answer, leave it out.
+- If the user wants workers offline, add `OPENSWARM_WORKER_ALLOW=run` to the env in Step 4.
+- Otherwise, or if the user does not answer, add nothing.
 
 ## Step 4: Register the MCP server with the harness
 
 Use the section for the harness **you are running in**. In every section, replace
 `<OPENSWARM>` with the absolute path from Step 1 and `<BACKEND>` with the backend
-from Step 2. If the user agreed in Step 3, also add the env variable
-`OPENSWARM_CLAUDE_TOOLS=tests`. If OpenSwarm is already registered under the name
+from Step 2. If the user chose offline workers in Step 3, also add the env variable
+`OPENSWARM_WORKER_ALLOW=run`. If OpenSwarm is already registered under the name
 `openswarm`, replace that entry rather than adding a second one.
 
 ### Claude Code
@@ -114,10 +110,10 @@ from Step 2. If the user agreed in Step 3, also add the env variable
 claude mcp add openswarm -s user -e OPENSWARM_BACKEND=<BACKEND> -- <OPENSWARM> serve
 ```
 
-With the Step 3 permission:
+With offline workers (Step 3):
 
 ```bash
-claude mcp add openswarm -s user -e OPENSWARM_BACKEND=claude -e OPENSWARM_CLAUDE_TOOLS=tests -- <OPENSWARM> serve
+claude mcp add openswarm -s user -e OPENSWARM_BACKEND=claude -e OPENSWARM_WORKER_ALLOW=run -- <OPENSWARM> serve
 ```
 
 Check with `claude mcp list`: the list should show `openswarm`.
@@ -229,9 +225,10 @@ Add these as extra env entries next to `OPENSWARM_BACKEND`, and only when the us
 
 | Env | Effect |
 |---|---|
-| `OPENSWARM_WORKER_MODE=full` | Workers skip all permission prompts. Use only in a disposable checkout or container. |
-| `OPENSWARM_CLAUDE_TOOLS=tests,Bash(./scripts/check.sh:*)` | Extra commands Claude workers may run in safe mode. `tests` is the preset from Step 3; add more Claude Code permission rules after it, separated by commas. |
-| `OPENSWARM_AGY_TOOLS=tests,command(python3)` | Extra commands Antigravity workers may run in safe mode, as agy permission rules, separated by commas. `tests` is the same preset. |
+| `OPENSWARM_WORKER_ALLOW=` | Empty: workers may only edit files in their folders and use git, with no web and no other commands. |
+| `OPENSWARM_WORKER_MODE=full` | Workers skip all permission prompts and sandboxes. Use only in a disposable checkout or container. |
+| `OPENSWARM_CLAUDE_TOOLS=Bash(docker:*)` | Commands Claude workers may run outside the sandbox, as Claude Code permission rules, separated by commas (`tests` = common test and build commands). |
+| `OPENSWARM_AGY_TOOLS=tests,command(python3)` | More agy permission rules for Antigravity workers, separated by commas (`tests` = the same preset). |
 | `OPENSWARM_WAIT_TIMEOUT=50` | Shorter coordinator waits for clients with strict tool time limits. |
 | `OPENSWARM_MAX_PARALLEL=4` | At most this many worker turns at once (default 8). |
 | `OPENSWARM_STALL_MINUTES=30` | Starting value for when a quiet turn counts as stuck (default 20). The coordinator can change it per worker or swarm with `swarm{action:"limits"}`. |

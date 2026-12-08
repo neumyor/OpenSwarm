@@ -176,6 +176,7 @@ def test_backend_commands(tmp_path):
 def test_agy_backend(tmp_path, monkeypatch):
     monkeypatch.setenv("GEMINI_HOME", str(tmp_path / "gem"))
     monkeypatch.setenv("OPENSWARM_AGY_TOOLS", "tests,command(python3)")
+    monkeypatch.setenv("OPENSWARM_WORKER_ALLOW", "web")  # no `run`: single commands only
     server = {"command": sys.executable, "args": ["-m", "openswarm", "serve"], "env": {"OPENSWARM_DIR": "/d"}}
     member = {"name": "w", "cwd": str(tmp_path), "model": "gemini-x", "session_ready": True, "session": "conv-1"}
     launch = AgyBackend().launch(member, server, tmp_path)
@@ -209,6 +210,69 @@ def test_agy_backend(tmp_path, monkeypatch):
     res = AgyBackend().parse(refused, "", 0)
     assert not res.ok and 'command "ls -la"' in res.error and "OPENSWARM_AGY_TOOLS" in AgyBackend().hint(res.error)
     assert "command(ls)" in AgyBackend.allowed("/w")
+
+
+def test_worker_access(tmp_path, monkeypatch):
+    """OPENSWARM_WORKER_ALLOW picks what every worker may do; each harness turns it into its own settings."""
+    from openswarm.harnesses import worker_access
+    from openswarm.harnesses.base import capabilities
+    monkeypatch.delenv("OPENSWARM_WORKER_MODE", raising=False)
+    monkeypatch.delenv("OPENSWARM_WORKER_ALLOW", raising=False)
+    assert capabilities() == {"web", "run"} and worker_access() == "safe (web, run)"
+    for raw, want in (("", set()), ("Web, bogus", {"web"}), ("run", {"run"})):
+        monkeypatch.setenv("OPENSWARM_WORKER_ALLOW", raw)
+        assert capabilities() == want
+    assert worker_access() == "safe (run)"
+
+    subprocess.run(["git", "init", "-q", str(tmp_path / "main")], check=True)
+    wt = tmp_path / "ws" / "fig"
+    subprocess.run(["git", "-C", str(tmp_path / "main"), "commit", "-q", "--allow-empty", "-m", "init"], check=True,
+                   env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t",
+                            GIT_COMMITTER_EMAIL="t@t"))
+    subprocess.run(["git", "-C", str(tmp_path / "main"), "worktree", "add", "-q", "-b", "fig", str(wt)], check=True)
+    server = {"command": "/py", "args": ["serve"], "env": {"OPENSWARM_DIR": "/d"}}
+    member = {"name": "w", "cwd": str(wt), "shared_dirs": [str(tmp_path / "main")]}
+    monkeypatch.setenv("GEMINI_HOME", str(tmp_path / "gem"))
+
+    def claude():
+        argv = ClaudeBackend().launch(member, server, tmp_path).argv
+        settings = json.loads(argv[argv.index("--settings") + 1]) if "--settings" in argv else None
+        return argv, settings
+
+    def option(argv, flag):
+        return [argv[i + 1] for i, a in enumerate(argv) if a == flag]
+
+    # the default: web and sandboxed commands everywhere
+    monkeypatch.delenv("OPENSWARM_WORKER_ALLOW")
+    argv, settings = claude()
+    assert settings["sandbox"]["enabled"] and settings["sandbox"]["autoAllowBashIfSandboxed"]
+    assert settings["sandbox"]["network"] == {"allowedDomains": ["*"]} and "WebFetch" in argv
+    assert "Read(~/.ssh/**)" in settings["permissions"]["deny"]
+    codex = CodexBackend().launch(member, server, tmp_path).argv
+    assert "sandbox_workspace_write.network_access=true" in codex and 'web_search="live"' in codex
+    agy = AgyBackend().launch(member, server, tmp_path).argv
+    allow = json.loads(option(agy, "--settings")[0])["permissions"]["allow"]
+    git_dir = os.path.realpath(tmp_path / "main" / ".git")
+    assert "--sandbox" in agy and "command(*)" in allow and "--add-dir" not in agy
+    assert f"write_file({git_dir})" in allow and f"read_file({tmp_path / 'main'})" in allow
+
+    # commands but no web: the sandboxes stay offline
+    monkeypatch.setenv("OPENSWARM_WORKER_ALLOW", "run")
+    argv, settings = claude()
+    assert "network" not in settings["sandbox"] and "WebSearch" not in argv
+    assert "sandbox_workspace_write.network_access=false" in CodexBackend().launch(member, server, tmp_path).argv
+
+    # neither: edits and git only, as before
+    monkeypatch.setenv("OPENSWARM_WORKER_ALLOW", "")
+    argv, settings = claude()
+    assert "sandbox" not in settings and "Read(~/.ssh)" in settings["permissions"]["deny"]
+    agy = AgyBackend().launch(member, server, tmp_path).argv
+    allow = json.loads(option(agy, "--settings")[0])["permissions"]["allow"]
+    assert "--sandbox" not in agy and "command(*)" not in allow and "command(git commit)" in allow
+
+    monkeypatch.setenv("OPENSWARM_WORKER_MODE", "full")
+    argv, settings = claude()
+    assert settings is None and "bypassPermissions" in argv and worker_access() == "full"
 
 
 def test_backend_parsers():

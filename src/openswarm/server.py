@@ -23,7 +23,7 @@ import anyio
 from mcp.server.fastmcp import FastMCP
 
 from . import compat, prompts, watchdog, workspace
-from .harnesses import BACKENDS, default_backend, worker_mode
+from .harnesses import BACKENDS, default_backend, worker_access
 from .daemon import ensure_daemon
 from .store import (LIVE_STATES, MAIN, NAME_RE, RESERVED, Swarm, addressed_to, channel_mentions,
                     channel_of, mentions, visible, wake_trigger)
@@ -541,7 +541,7 @@ def build_server() -> FastMCP:
         boss = session.member
         return _json({
             "status": "added", "workers": added, "backend": backend, "model": model or "(CLI default)",
-            "swarm_id": swarm.id, "worker_mode": worker_mode(),
+            "swarm_id": swarm.id, "worker_access": worker_access(),
             "watch": _cli("watch", swarm), "board": _cli("board", swarm),
             "note": f"Workers are starting with their briefs. Brief them to post @{boss} [done] when finished. "
                     + ("Add the other workers, give the user the watch/board commands, then call swarm_wait."
@@ -593,7 +593,7 @@ def build_server() -> FastMCP:
                     row["turn_started"] = m["turn_started"]
             members.append(row)
         return _json({"swarm_id": swarm.id, "title": state["title"], "head": state["head"],
-                      "worker_mode": worker_mode(), "watch": _cli("watch", swarm), "board": _cli("board", swarm),
+                      "worker_access": worker_access(), "watch": _cli("watch", swarm), "board": _cli("board", swarm),
                       "channels": sorted(state.get("channels", {})), "members": members})
 
     return mcp

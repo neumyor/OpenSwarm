@@ -54,6 +54,29 @@ def worker_mode() -> str:
     return mode if mode in ("safe", "full") else "safe"
 
 
+# What a safe-mode worker may do besides editing files in its own folder and using git.
+# The user picks them once, in OPENSWARM_WORKER_ALLOW, and every worker gets them, so a
+# running swarm never waits for anyone to grant a permission. Each harness turns them
+# into its own settings.
+CAPABILITIES = ("web", "run")  # web: search and read the web; run: any command, in a sandbox
+
+
+def capabilities() -> frozenset[str]:
+    """The capabilities in ``OPENSWARM_WORKER_ALLOW`` (comma-separated; default all of them)."""
+    raw = os.environ.get("OPENSWARM_WORKER_ALLOW")
+    if raw is None:
+        return frozenset(CAPABILITIES)
+    return frozenset(c for c in (x.strip().lower() for x in raw.split(",")) if c in CAPABILITIES)
+
+
+def worker_access() -> str:
+    """What workers may do, for status replies: ``safe (web, run)`` or ``full``."""
+    if worker_mode() == "full":
+        return "full"
+    caps = [c for c in CAPABILITIES if c in capabilities()]
+    return f"safe ({', '.join(caps) or 'edit and git only'})"
+
+
 # The git commands a worker needs to inspect and commit its own work.
 SAFE_GIT = ("status", "diff", "log", "show", "add", "commit", "branch", "rev-parse")
 

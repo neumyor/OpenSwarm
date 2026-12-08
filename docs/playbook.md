@@ -75,21 +75,26 @@ What makes them work:
 - **For a reviewer:** how to read another worker's work (`git -C <workspace> show <sha>`)
   and to wait (`swarm_wait`) until there is something to read.
 
-## Running code: give workers what the work needs
+## Running code and using the web
 
-In the data-analysis run, Claude Code workers ran in safe mode with only the `tests`
-preset. They could write Python scripts but not run them, so they posted 66
-`[need-run]` requests asking the coordinator to run a script and paste the output back.
-The coordinator became a script runner, and every result took an extra round trip.
+In the data-analysis run, Claude Code workers could write Python scripts but not run
+them, so they posted 66 `[need-run]` requests asking the coordinator to run a script and
+paste the output back. The coordinator became a script runner, and every result took an
+extra round trip. Later, a figure author could edit its plotting script but not render
+the figure, and research workers could not open a web page.
 
-Before a swarm that runs code, decide what the workers may run:
+Now every worker can, by default, run commands in its CLI's sandbox (writes only in its
+own folders) and search and read the web (`OPENSWARM_WORKER_ALLOW=web,run`, see
+[harnesses.md](harnesses.md#what-workers-may-do)). So:
 
-- Claude Code workers: add the commands to `OPENSWARM_CLAUDE_TOOLS`, for example
-  `tests,Bash(python3:*)`, on the MCP server entry (then restart the harness).
-- Antigravity workers: add agy rules to `OPENSWARM_AGY_TOOLS`, for example
-  `tests,command(python3)`. A refused command ends an agy worker's turn at once.
-- Or use Codex or DeepSeek Harness workers: they run commands inside their own sandbox.
-- Or, in a throwaway checkout or container only, `OPENSWARM_WORKER_MODE=full`.
+- Brief authors to build and check their own work: "render the figure and look at it",
+  "run the tests until they pass", not "ask the coordinator to run it".
+- Brief researchers to search and cite sources.
+- A worker that is refused something posts `[blocked]`. Nobody can grant more while the
+  swarm runs: give that step to a worker that can do it, or leave it out and report it.
+- Commands that cannot run in a sandbox (`docker`, anything that writes outside the
+  repository) need `OPENSWARM_CLAUDE_TOOLS` / `OPENSWARM_AGY_TOOLS`, or a Codex or dsh
+  worker, or `OPENSWARM_WORKER_MODE=full` in a throwaway checkout or container.
 
 ## Keeping it moving
 

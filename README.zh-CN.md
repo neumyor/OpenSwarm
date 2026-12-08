@@ -55,7 +55,7 @@
 # 1. 安装命令行工具（只需一次；以后用 uv tool upgrade openswarm-mcp 升级）
 uv tool install git+https://github.com/neumyor/OpenSwarm
 
-# 2a. Claude Code。加上 -e OPENSWARM_CLAUDE_TOOLS=tests 可以让工作者运行你的测试
+# 2a. Claude Code
 claude mcp add openswarm -s user -e OPENSWARM_BACKEND=claude -- "$(uv tool dir --bin)/openswarm" serve
 
 # 2b. Codex（之后在 ~/.codex/config.toml 的 [mcp_servers.openswarm] 下设置 tool_timeout_sec = 900）
@@ -263,15 +263,16 @@ OpenSwarm 刻意保持精简：约 2000 行 Python 和一个 HTML 页面，不�
 | 环境变量 | 默认值 | 含义 |
 |---|---|---|
 | `OPENSWARM_BACKEND` | 当前所在的客户端，否则按 `claude`、`codex`、`dsh`、`agy` 顺序取第一个已安装的 | 默认的工作者命令行工具 |
-| `OPENSWARM_WORKER_MODE` | `safe` | `safe`：Claude 工作者可以修改文件、运行 git；Codex 和 dsh 工作者在各自的 `workspace-write` 沙箱中运行。`full`：工作者跳过所有权限检查，只应在可以随时丢弃的代码副本或容器中使用 |
-| `OPENSWARM_CLAUDE_TOOLS` | | safe 模式下 Claude 工作者额外允许运行的命令：`tests`（常用的测试和构建命令）和 Claude Code 权限规则，用逗号分隔，例如 `tests,Bash(./scripts/check.sh:*)` |
+| `OPENSWARM_WORKER_ALLOW` | `web,run` | 除了修改自己目录里的文件和使用 git，每个工作者还能做什么：`web`（搜索和阅读网页）、`run`（在命令行工具的沙箱里运行任意命令；沙箱只能写工作者自己的目录，读不到 `~/.ssh` 这类凭据）。用逗号分隔，留空表示都不允许。只需设置一次，swarm 运行中不会等任何人批准权限。详见 [docs/harnesses.md](docs/harnesses.md#what-workers-may-do) |
+| `OPENSWARM_WORKER_MODE` | `safe` | `full`：工作者跳过所有权限检查和沙箱，只应在可以随时丢弃的代码副本或容器中使用 |
+| `OPENSWARM_CLAUDE_TOOLS` | | Claude 工作者可以在沙箱外运行的命令：`tests`（常用的测试和构建命令）和 Claude Code 权限规则，用逗号分隔，例如 `Bash(docker:*)` |
 | `OPENSWARM_WAIT_TIMEOUT` | `600` | 协调者单次等待的最长时间（秒）。客户端会提前中断工具调用时，把它调低 |
 | `OPENSWARM_MAX_PARALLEL` | `8` | 同时运行的工作者回合数上限，其余被唤醒的工作者排队等待 |
 | `OPENSWARM_STALL_MINUTES` | `20` | 工作者的一轮多少分钟既没有输出也没有占用 CPU，就算卡住，并向它的上级发 `[stalled]`（`0`：不检查） |
 | `OPENSWARM_STALL_GRACE_MINUTES` | `10` | 发出 `[stalled]` 后再等多少分钟停止这一轮，期间恢复活动或被延长则不停止 |
 | `OPENSWARM_MAX_TURN_MINUTES` | `360` | 单轮最长时间，无论是否忙碌（`0`：不限）。旧的 `OPENSWARM_TURN_TIMEOUT`（秒）仍然有效 |
 | `OPENSWARM_CLAUDE_BIN` | 能找到的最新版 Claude Code（PATH 上的 `claude`，或 Claude 桌面应用自带的版本） | 运行 Claude 工作者的 Claude Code 程序 |
-| `OPENSWARM_AGY_TOOLS` | | safe 模式下 Antigravity 工作者额外允许运行的命令：`tests` 和 agy 权限规则，用逗号分隔，例如 `tests,command(python3)` |
+| `OPENSWARM_AGY_TOOLS` | | 给 Antigravity 工作者的其他 agy 权限规则，用逗号分隔；`tests` 是测试命令预设。主要在不允许 `run` 时使用，例如 `tests,command(python3)` |
 | `OPENSWARM_CODEX_BIN` | 能找到的最新版 Codex（PATH 上的 `codex`，或 ChatGPT、Codex 桌面应用自带的版本） | 运行 Codex 工作者的 Codex 程序 |
 | `OPENSWARM_HOME` | `~/.openswarm` | swarm 数据的保存位置 |
 
@@ -283,7 +284,7 @@ OpenSwarm 刻意保持精简：约 2000 行 Python 和一个 HTML 页面，不�
 
 - **`Not logged in`：** 工作者命令行工具需要自己登录。在终端里运行一次并登录即可。
 - **`does not support <model>`：** 工作者命令行工具的版本太旧，不支持这个模型。请更新，或用 `OPENSWARM_CLAUDE_BIN` / `OPENSWARM_CODEX_BIN` 指向较新的版本。
-- **工作者请你帮它运行脚本（`[need-run]`）：** safe 模式下 Claude 工作者只能修改文件和运行 git。用 `OPENSWARM_CLAUDE_TOOLS` 放开工作需要的命令（例如 `tests,Bash(python3:*)`），或改用 Codex、dsh 工作者。
+- **工作者因命令被拒发出 `[blocked]`：** 默认情况下工作者在沙箱里运行命令，只能写自己的目录。如果工作需要更多权限（比如必须在沙箱外运行的 `docker`），用 `OPENSWARM_CLAUDE_TOOLS` 或 `OPENSWARM_AGY_TOOLS` 放开，或把这一步交给 Codex、dsh 工作者。
 
 其他问题，比如 swarm 卡住、进度面板没有内容，见 [docs/troubleshooting.md](docs/troubleshooting.md)（英文）。
 
@@ -303,7 +304,7 @@ OpenSwarm 刻意保持精简：约 2000 行 Python 和一个 HTML 页面，不�
 
 **费用如何？** 每个工作者都是一个完整的智能体会话，四个工作者的 swarm 大约相当于四次独立运行的费用。等待中的工作者不产生费用。请保持 swarm 精简：只为真正可以并行的部分添加工作者。
 
-**安全吗？** 默认情况下，工作者只能修改自己工作目录中的文件、运行 git（Claude Code），或在命令行工具自带的 `workspace-write` 沙箱中运行（Codex、dsh）。只有设置 `OPENSWARM_WORKER_MODE=full` 后才会获得更多权限。
+**安全吗？** 默认情况下，工作者只在命令行工具自带的沙箱里修改文件和运行命令：只能写自己的目录，读不到 `~/.ssh` 这类凭据（Claude Code、Antigravity）。工作者可以联网；设置 `OPENSWARM_WORKER_ALLOW=run` 可以让它们断网。只有设置 `OPENSWARM_WORKER_MODE=full` 后才会绕过沙箱。
 
 **重启后能继续之前的 swarm 吗？** 可以。让智能体执行 `swarm{action:"list"}` 和 `resume`，被中断的工作者会从中断的地方继续。
 

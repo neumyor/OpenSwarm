@@ -199,11 +199,15 @@ a result posted without an @mention, at no token cost.
 
 ### Permissions
 
-Workers cannot stop to ask a human, so they run with permissions decided up front:
+Workers cannot stop to ask a human, so they run with permissions decided up front, the
+same for every worker. In `safe` mode, `OPENSWARM_WORKER_ALLOW` (default `web,run`) names
+the capabilities beyond editing and git (`CAPABILITIES` in `harnesses/base.py`), and each
+harness module maps them to its CLI (details in
+[harnesses.md](harnesses.md#what-workers-may-do)):
 
 | Mode | Claude Code | Codex | DeepSeek Harness | Antigravity CLI |
 |---|---|---|---|---|
-| `safe` (default) | `acceptEdits`, plus git and the OpenSwarm tools; `OPENSWARM_CLAUDE_TOOLS` adds more (`tests` = common test and build commands) | `--sandbox workspace-write` | `--permission-mode workspace-write` | allow rules via `--settings`: the OpenSwarm tools, writes in its folder, git, read-only commands; `OPENSWARM_AGY_TOOLS` adds more |
+| `safe` (default) | `acceptEdits`, git and the OpenSwarm tools; `run`: its sandbox via `--settings`; `web`: `WebSearch`/`WebFetch` and a networked sandbox | `--sandbox workspace-write`; `web`: network on | `--permission-mode workspace-write` | allow rules via `--settings`: the OpenSwarm tools, writes in its folder; `run`: `--sandbox` and `command(*)`, else git and read-only commands |
 | `full` | `bypassPermissions` | `--dangerously-bypass-approvals-and-sandbox` | `danger-full-access` | `--dangerously-skip-permissions` |
 
 Workers in a git worktree are also given access to the repository's shared git

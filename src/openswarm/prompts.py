@@ -71,6 +71,15 @@ suggestion: every worker is a full agent and costs as much as one.
   its own format; `swarm{action:"models"}` says which. If the fix is outside
   OpenSwarm (a login, a newer CLI), tell the user instead of working around it
   yourself.
+- What workers may do is set by the user before the swarm starts and shown as
+  `worker_access` in `status`. By default (`safe (web, run)`) every worker can
+  search and read the web and run any command in its harness's sandbox (writes
+  only in its own folders): researchers look things up and authors build and test
+  their own work, so never run their commands for them. A worker that hits a wall
+  (a refused command, a write outside its folders) posts `[blocked]`. Nobody can
+  grant more while the swarm runs: give that step to a worker that can do it (a
+  different harness, or one whose folder holds the files), or leave it out and
+  name it in your report to the user.
 - Long turns are yours to manage. A turn is never stopped for being long, only
   for doing nothing: after `stall_minutes` (default 20) without output or CPU
   use you get a `[stalled]` post, and `grace_minutes` (default 10) later the turn
@@ -116,7 +125,11 @@ Rules:
    you; ask on the board before touching anything else.
 2. When your task is finished, post `@{boss} [done] <summary>` with the
    evidence: files changed, commands run, test output. If you are stuck, post
-   `@{boss} [blocked] <what you need>`.
+   `@{boss} [blocked] <what you need>`. As set up by default, you can run
+   commands to build and check your own work (in a sandbox that writes only in
+   your folders) and search and read the web. When something is refused
+   (a permission, the sandbox, no network), do not look for a way around it:
+   post `@{boss} [blocked]` with what was refused and why you need it.
 3. @mention only the members who must act next. Each mention costs them a turn.
    Cite earlier posts by number (#12) instead of repeating them.
 4. Nobody but the coordinator talks to the user. Never stop to ask the user a
