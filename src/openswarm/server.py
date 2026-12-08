@@ -364,8 +364,12 @@ def build_server() -> FastMCP:
     def _models() -> str:
         rows = []
         for key, be in BACKENDS.items():
-            rows.append({"backend": key, "name": be.label or key, "available": be.available(), "fork": be.can_fork,
-                         "model_format": be.model_hint})
+            row = {"backend": key, "name": be.label or key, "available": be.available(), "fork": be.can_fork,
+                   "model_format": be.model_hint}
+            known = be.models() if row["available"] else []
+            if known:
+                row["models"] = known
+            rows.append(row)
         result: dict[str, Any] = {"default_backend": default_backend(), "backends": rows,
                                   "note": "write a model the way its backend's model_format says; leave model "
                                           "empty for the CLI's own default"}

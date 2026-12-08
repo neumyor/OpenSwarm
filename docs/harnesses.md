@@ -13,7 +13,7 @@ way. For installing OpenSwarm into the coordinator's harness, see [INSTALL.md](.
 |---|---|---|---|
 | Claude Code | `claude` | Claude Code 2.1.304–2.1.331, models `sonnet`, `haiku`, account default | ✅ Tested end to end |
 | Codex | `codex` | Codex CLI 0.167 (bundled with the ChatGPT app), a DeepSeek model through a custom provider | ✅ Tested end to end |
-| DeepSeek Harness | `dsh` | dsh 0.2.2, `llmpro-anthropic/deepseek-v4.1-flash-mb` | ✅ Tested end to end |
+| DeepSeek Harness | `dsh` | dsh 0.2.2, a DeepSeek model through a custom provider | ✅ Tested end to end |
 | Antigravity CLI | `agy` | agy 1.5.18, its default Gemini model | ✅ Tested: edits, commits, swarm tools, resume (see below) |
 
 All tests ran on macOS. Windows code paths exist but have never been run.
@@ -40,7 +40,7 @@ The briefs are in [playbook.md](playbook.md#briefs-that-worked).
 
 ```text
 swarm{action:"add", title:"unitkit", name:"weights", backend:"codex", workspace:"worktree", brief:"..."}
-swarm{action:"add", name:"volumes", backend:"dsh", model:"llmpro-anthropic/deepseek-v4.1-flash-mb", workspace:"worktree", brief:"..."}
+swarm{action:"add", name:"volumes", backend:"dsh", model:"<provider>/<model>", workspace:"worktree", brief:"..."}
 swarm{action:"add", name:"lengths", backend:"agy", workspace:"worktree", brief:"..."}
 swarm{action:"add", name:"reviewer", backend:"claude", model:"sonnet", brief:"..."}
 ```
@@ -121,19 +121,34 @@ tested live.
 worker's model, if it has one) is attached with a Cordis patch file written next to the
 swarm.
 
-**Model:** written `provider/model` as configured in dsh, for example
-`llmpro-anthropic/deepseek-v4.1-flash-mb`. dsh has no per-run model flag, so the patch
-replaces the profile's default model.
+**Model:** written `<provider>/<model>` as configured in this machine's dsh headless
+profile. Provider names are whatever the user called them in dsh and differ from machine
+to machine, so never copy one from an example: `swarm{action:"models"}` lists the pairs dsh
+has (OpenSwarm reads them from `dsh --profile headless --dump-config`), and `add` or
+`model` refuses a pair that is not on the list. dsh has no per-run model flag, so the
+patch replaces the profile's default model.
 
 **Lesson from a real run:** the profile's default route (a Gemini model) failed on the
 first tool call because it rejects calls without a `thought_signature`. A DeepSeek model
 handled tool calls, resume and commits without problems. If a dsh worker fails on its
 first tool call with a provider error, change its model.
 
-**Keys:** dsh removes credential variables from MCP servers. When dsh is the
-coordinator, pass the provider key through the MCP entry's env (see
-[INSTALL.md](../INSTALL.md#deepseek-harness-dsh)). Workers get the key from the
-environment the swarm's daemon was started in.
+**Keys:** the headless profile switches dsh's credentials store off, so a headless dsh
+only looks for provider keys in its environment. Keys saved through dsh (its Models
+page, the desktop app) are in that store, and the harness that starts OpenSwarm rarely
+has them exported. OpenSwarm's patch switches the store back on (`credentials`,
+`disabled: false`), so workers use the keys saved in dsh; an exported variable works too.
+When dsh is the coordinator, dsh removes credential variables from MCP servers: pass the
+provider key through the MCP entry's env (see
+[INSTALL.md](../INSTALL.md#deepseek-harness-dsh)).
+
+**Lesson from a real run:** in a research swarm, every dsh worker failed three times in a
+row: first `pi-ai provider "…" has no configured model …` (a provider/model pair copied
+from an example in these docs), then `no credential for provider route "…"` (the right
+pair, but the key was only in dsh's credentials store, which headless dsh had switched
+off), then `no adapter registered for provider "deepseek"` (a guessed name). The
+coordinator replaced them with Claude workers. Both causes are now handled: wrong pairs
+are refused at `add` with the real list, and workers read the credentials store.
 
 **Fork:** not supported (headless dsh refuses forked sessions).
 

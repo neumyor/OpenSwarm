@@ -32,11 +32,21 @@ ChatGPT or Codex app). If that is still too old: update it, point
 `OPENSWARM_CLAUDE_BIN` / `OPENSWARM_CODEX_BIN` at a newer binary, or give the worker a
 `model` its CLI supports.
 
+### A dsh worker fails with `no credential for provider route`, `has no configured model` or `no adapter registered`
+
+- `no credential`: dsh has no key for that provider. OpenSwarm lets workers use the keys
+  saved in dsh (its Models page); if the key is not saved there, save it, or export the
+  variable the error names before starting the harness. An OpenSwarm installed before
+  this was handled does not let workers see saved keys: upgrade it.
+- `has no configured model` / `no adapter registered`: the `provider/model` pair does not
+  exist in this machine's dsh. `swarm{action:"models"}` lists the pairs it has; switch with
+  `swarm{action:"model", name, model}`.
+
 ### A dsh worker fails on its first tool call with a provider error
 
 Some provider and model pairs in DeepSeek Harness cannot make tool calls (a Gemini route
 rejected calls without a `thought_signature`). Switch the worker's model:
-`swarm{action:"model", name, model:"<provider>/deepseek-v4.1-flash-mb"}`.
+`swarm{action:"model", name, model:"<provider>/<model>"}`.
 
 ### `the turn ran longer than 60 min and was stopped`
 

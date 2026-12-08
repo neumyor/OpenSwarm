@@ -217,6 +217,10 @@ class Backend:
     def check_model(self, model: str) -> None:
         """Raise ``ValueError`` when ``model`` is not written the way this CLI takes it."""
 
+    def models(self) -> list[str]:
+        """The models this CLI has here, when it can say; empty when unknown."""
+        return []
+
     # ---- running a turn --------------------------------------------------
 
     def launch(self, member: dict[str, Any], server: dict[str, Any], swarm_dir: Path) -> Launch:

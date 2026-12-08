@@ -237,7 +237,7 @@ Each worker can run on a different engine and model:
 
 ```text
 swarm{action:"add", name:"api",      backend:"codex",  brief:"..."}
-swarm{action:"add", name:"tests",    backend:"dsh",    model:"llmpro/deepseek-v4.1-flash-mb", brief:"..."}
+swarm{action:"add", name:"tests",    backend:"dsh",    model:"<provider>/<model>", brief:"..."}
 swarm{action:"add", name:"reviewer", backend:"claude", model:"opus", brief:"..."}
 ```
 

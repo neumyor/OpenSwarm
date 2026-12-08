@@ -209,11 +209,11 @@ OpenSwarm 是一个早期的第一版实现。协作规则还是初稿，目前�
 
 ```text
 swarm{action:"add", name:"api",      backend:"codex",  brief:"..."}
-swarm{action:"add", name:"tests",    backend:"dsh",    model:"llmpro/deepseek-v4.1-flash-mb", brief:"..."}
+swarm{action:"add", name:"tests",    backend:"dsh",    model:"<provider>/<model>", brief:"..."}
 swarm{action:"add", name:"reviewer", backend:"claude", model:"opus", brief:"..."}
 ```
 
-Claude Code 和 Codex 使用它们自己的模型名称（`claude --model`、`codex -m`）。DeepSeek Harness 使用 dsh 配置中的 `服务商/模型` 写法（见 `~/.dsh/profiles/headless/cordis.patch.yml`）。不填 `model` 时使用命令行工具的默认模型。
+Claude Code 和 Codex 使用它们自己的模型名称（`claude --model`、`codex -m`）。DeepSeek Harness 使用 dsh 配置中的 `服务商/模型` 写法，服务商名字因机器而异，`swarm{action:"models"}` 会列出本机 dsh 实际有的组合。不填 `model` 时使用命令行工具的默认模型。
 
 ## 🔬 项目由来
 

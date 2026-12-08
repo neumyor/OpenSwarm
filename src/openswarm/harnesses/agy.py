@@ -21,6 +21,8 @@ import json
 import os
 import re
 import shutil
+import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
@@ -83,7 +85,8 @@ class AgyBackend(Backend):
     label = "Antigravity CLI"
     binary = "agy"
     can_fork = False  # agy cannot fork a conversation
-    model_hint = "a model id from `agy models`, e.g. gemini-4-neon-low"
+    model_hint = "a model id from `agy models` (see `models`)"
+    _models: tuple[float, list[str]] | None = None
     tool_kinds = {
         "run_command": "run", "view_file": "read", "read_file": "read", "write_to_file": "write", "write_file": "write",
         "replace_file_content": "edit", "multi_replace_file_content": "edit", "sed_file": "edit", "edit_file": "edit",
@@ -95,6 +98,21 @@ class AgyBackend(Backend):
     def executable(self) -> str:
         pinned = os.environ.get("OPENSWARM_AGY_BIN")
         return pinned if executable_file(pinned) else "agy"
+
+    def models(self) -> list[str]:
+        """The model ids ``agy models`` lists for this account, cached for ten minutes."""
+        now = time.time()
+        if self._models and now - self._models[0] < 600:
+            return self._models[1]
+        try:
+            out = subprocess.run([self.executable(), "models"], capture_output=True, text=True, timeout=60,
+                                 stdin=subprocess.DEVNULL)
+            found = [line.split("\t", 1)[0].strip() for line in out.stdout.splitlines()
+                     if "\t" in line and out.returncode == 0]
+        except (OSError, subprocess.SubprocessError):
+            found = []
+        self._models = (now, [m for m in found if m and " " not in m])
+        return self._models[1]
 
     # ---- the global MCP config ----------------------------------------------
 

@@ -274,10 +274,11 @@ def test_dsh_model_overlay_and_git_dir(tmp_path):
     subprocess.run(git + ["commit", "-qm", "init"], cwd=repo, check=True)
     subprocess.run(["git", "worktree", "add", "-q", "-b", "w", str(tmp_path / "wt")], cwd=repo, check=True)
     server = {"command": "/py", "args": [], "env": {}}
-    member = {"name": "w", "cwd": str(tmp_path / "wt"), "model": "llmpro/deepseek-x", "session_ready": False}
+    member = {"name": "w", "cwd": str(tmp_path / "wt"), "model": "provider-a/model-x", "session_ready": False}
     launch = DshBackend().launch(member, server, tmp_path)
     layers = json.loads((tmp_path / "dsh" / "w.cordis.yml").read_text())
-    assert layers[1] == {"id": "agent-default-model", "config": {"provider": "llmpro", "model": "deepseek-x"}}
+    assert {"id": "credentials", "disabled": False} in layers, "headless dsh must see the keys saved in dsh"
+    assert {"id": "agent-default-model", "config": {"provider": "provider-a", "model": "model-x"}} in layers
     added = launch.argv[launch.argv.index("--add-dir") + 1]
     assert added == str((repo / ".git").resolve())
     with pytest.raises(ValueError):
@@ -390,3 +391,46 @@ def test_registry_and_harness_hooks(monkeypatch):
     BACKENDS["claude"].check_model("anything")
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-1")
     assert BACKENDS["claude"].coordinator_session() == "s-1" and BACKENDS["codex"].coordinator_session() is None
+
+
+DSH_CONFIG = """\
+# == @deepseek-ai/dsh-base, patched by cordis.patch.yml
+- id: llm-pi-ai
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  config:
+    providers:
+      provider-a:
+        apiKeyEnv: PROVIDER_A_KEY
+        models:
+          - id: model-x
+            name: model-x
+            input:
+              - text
+        compat:
+          supportsStore: false
+      provider-b:
+        apiKeyEnv: PROVIDER_B_KEY
+        models:
+          - name: model-y
+            input:
+              - text
+            id: model-y
+- id: other
+  config:
+    models:
+      - id: not-a-dsh-model
+"""
+
+
+def test_dsh_models_and_check(monkeypatch):
+    from openswarm.harnesses import dsh
+    assert dsh.parse_models(DSH_CONFIG) == ["provider-a/model-x", "provider-b/model-y"]
+    monkeypatch.setattr(dsh, "_models_cache", (time.time(), ["provider-b/model-y"]))
+    be = dsh.DshBackend()
+    be.check_model("provider-b/model-y")
+    with pytest.raises(ValueError, match="provider-b/model-y"):
+        be.check_model("provider-a/model-y")  # a provider that exists, a model it does not have
+    monkeypatch.setattr(dsh, "_models_cache", (time.time(), []))
+    be.check_model("anything/goes")  # an unreadable config never blocks a worker
+    assert "Save it in dsh" in be.hint("dsh: MISSING_CREDENTIAL: llm-pi-ai: no credential for provider route")
+    assert "models" in be.hint('pi-ai provider "provider-a" has no configured model "x"')
