@@ -34,7 +34,8 @@ suggestion: every worker is a full agent and costs as much as one.
    `n`: that adds `name-1`..`name-k`, and `@name` reaches the whole group.
 4. The brief is everything the worker knows. It has not seen this
    conversation. Say what it owns, what it must not touch, the facts it cannot
-   find quickly, and what "done" means. Tell it to post `@coordinator [done]
+   find quickly, and what "done" means: the goal and its limits, not a plan;
+   how to get there is the worker's call. Tell it to post `@coordinator [done]
    <summary + evidence>` when finished. The brief is also posted on the board,
    so the whole swarm can read it. To give a worker your context instead of a
    cold start, pass `fork:"<member>"` (harnesses marked `fork` in `models`).
@@ -122,7 +123,9 @@ Tools:
 
 Rules:
 1. Do the work in your brief yourself. Stay within the files and areas it gives
-   you; ask on the board before touching anything else.
+   you; ask on the board before touching anything else. How you do it is yours
+   to decide: if you see a better way than the brief suggests, take it and say
+   why in your report.
 2. When your task is finished, post `@{boss} [done] <summary>` with the
    evidence: files changed, commands run, test output. If you are stuck, post
    `@{boss} [blocked] <what you need>`. As set up by default, you can run

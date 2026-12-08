@@ -75,6 +75,11 @@ What makes them work:
 - **For a reviewer:** how to read another worker's work (`git -C <workspace> show <sha>`)
   and to wait (`swarm_wait`) until there is something to read.
 
+What they leave out is the plan. In a paper-revision swarm the briefs grew to a page
+each, with numbered steps for every paragraph, and the coordinator wrote half of the 150
+posts. The workers followed the steps and stopped thinking. Give the goal, the limits
+and the check; point to a spec instead of retelling it; let the worker find the way.
+
 ## Running code and using the web
 
 In the data-analysis run, Claude Code workers could write Python scripts but not run
