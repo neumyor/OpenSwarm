@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import sys
 
 from .base import (SERVER_NAME, Backend, Launch, TurnResult, capabilities, executable_file, existing, git_common_dir,
@@ -14,6 +15,27 @@ from .base import (SERVER_NAME, Backend, Launch, TurnResult, capabilities, execu
 
 def _toml_str(value: str) -> str:
     return json.dumps(value)
+
+
+def git_folders(cwd: str) -> list[str]:
+    """The git folders a worker writes when it commits, to pass with ``--add-dir``.
+
+    Codex keeps every ``.git`` folder read-only, even inside the workspace and, in newer
+    versions, even when it is passed with ``--add-dir``; the folders inside it are not
+    protected. A worktree keeps its index in its own folder under ``.git/worktrees``, and a
+    commit adds objects, refs and logs. (A plain checkout keeps its index in ``.git``
+    itself, so a newer Codex cannot commit there; authors work in worktrees.)"""
+    common = git_common_dir(cwd)
+    if not common:
+        return []
+    try:
+        out = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-dir"], cwd=cwd,
+                             capture_output=True, text=True, timeout=10)
+        own = os.path.realpath(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip() else common
+    except (OSError, subprocess.SubprocessError):
+        own = common
+    folders = [common, own] + [os.path.join(common, sub) for sub in ("objects", "refs", "logs")]
+    return [f for f in dict.fromkeys(folders) if os.path.isdir(f)]
 
 
 class CodexBackend(Backend):
@@ -62,10 +84,8 @@ class CodexBackend(Backend):
         else:
             # Commands always run in the sandbox (Codex has no mode without them), online with `web`.
             argv += ["--sandbox", "workspace-write", "-c", f"sandbox_workspace_write.network_access={str(web).lower()}"]
-            # Codex keeps .git read-only even inside the workspace; workers need it to commit.
-            git_dir = git_common_dir(member["cwd"])
-            if git_dir:
-                argv += ["--add-dir", git_dir]
+            for folder in git_folders(member["cwd"]):
+                argv += ["--add-dir", folder]
         if member.get("model"):
             argv += ["-m", member["model"]]
         if member.get("session_ready"):

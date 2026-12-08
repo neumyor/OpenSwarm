@@ -348,6 +348,11 @@ def test_dsh_model_overlay_and_git_dir(tmp_path):
     assert {"id": "agent-default-model", "config": {"provider": "provider-a", "model": "model-x"}} in layers
     added = launch.argv[launch.argv.index("--add-dir") + 1]
     assert added == str((repo / ".git").resolve())
+    # newer Codex keeps any .git folder read-only, but not the folders inside it
+    codex = CodexBackend().launch(member, server, tmp_path).argv
+    dirs = {codex[i + 1] for i, a in enumerate(codex) if a == "--add-dir"}
+    git_dir = (repo / ".git").resolve()
+    assert {str(git_dir / "worktrees" / "wt"), str(git_dir / "objects"), str(git_dir / "refs")} <= dirs
     with pytest.raises(ValueError):
         DshBackend.split_model("no-provider")
 
