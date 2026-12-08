@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import re
+import time
 from pathlib import Path
 from typing import Any
 
@@ -141,6 +142,7 @@ class Steps:
         self.done = False
         self.error = ""
         self.stats: dict[str, Any] = {}
+        self.usage = {"input": 0, "output": 0}
 
     def tool(self, call_id: Any, name: str, inp: Any) -> None:
         """A tool call started."""
@@ -183,6 +185,13 @@ class Steps:
         step["text"] = _clip(text)
         self.pieces[key] = (step, text)
 
+    def tokens(self, input: Any = 0, output: Any = 0) -> None:
+        """Tokens one model call (or a whole turn) used. ``input`` counts everything read,
+        cached or not; ``output`` everything written, thinking included."""
+        for key, value in (("input", input), ("output", output)):
+            if isinstance(value, (int, float)) and value > 0:
+                self.usage[key] += int(value)
+
     def fail(self, error: Any) -> None:
         """The CLI reported an error (the turn may still go on)."""
         self.error = _short(error, 600)
@@ -201,7 +210,8 @@ class Steps:
     def result(self) -> dict[str, Any]:
         steps = [s for s in self.steps if s.get("kind") != "text" or s.get("text")]
         return {"done": self.done, "error": self.error, "stats": self.stats, "total": len(steps),
-                "actions": sum(1 for s in steps if "tool" in s), "steps": steps[-STEP_LIMIT:]}
+                "actions": sum(1 for s in steps if "tool" in s), "steps": steps[-STEP_LIMIT:],
+                "tokens": dict(self.usage)}
 
 
 def parse_turn(text: str, cwd: str = "", backend: str | None = None) -> dict[str, Any]:
@@ -228,7 +238,8 @@ def _parse_file(path: Path, cwd: str, backend: str | None = None) -> dict[str, A
     try:
         st = path.stat()
     except OSError:
-        return {"steps": [], "done": False, "error": "", "stats": {}, "total": 0, "actions": 0}
+        return {"steps": [], "done": False, "error": "", "stats": {}, "total": 0, "actions": 0,
+                "tokens": {"input": 0, "output": 0}}
     hit = _CACHE.get(str(path))
     if hit and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
         return hit[2]
@@ -295,6 +306,7 @@ def turn_summary(logs: Path, name: str, n: int, member: dict[str, Any], with_ste
     info["actions"] = parsed["actions"]
     if parsed["stats"]:
         info["stats"] = parsed["stats"]
+    info["tokens"] = parsed["tokens"]
     if with_steps:
         info["items"] = parsed["steps"]
         info["hidden"] = parsed["total"] - len(parsed["steps"])
@@ -305,11 +317,35 @@ def member_progress(logs: Path, name: str, member: dict[str, Any], turn: int | N
     """Every turn of a worker, with the steps of ``turn`` (default: the latest)."""
     numbers = turn_numbers(logs, name)
     if not numbers:
-        return {"name": name, "turns": [], "turn": None}
+        return {"name": name, "turns": [], "usage": usage([]), "turn": None}
     pick = turn if turn in numbers else numbers[-1]
-    return {"name": name,
-            "turns": [turn_summary(logs, name, n, member) for n in numbers],
+    turns = [turn_summary(logs, name, n, member) for n in numbers]
+    return {"name": name, "turns": turns, "usage": usage(turns),
             "turn": turn_summary(logs, name, pick, member, with_steps=True)}
+
+
+def usage(turns: list[dict[str, Any]], now: float | None = None) -> dict[str, Any]:
+    """A worker's tokens and how fast it writes while it runs. Only time inside turns
+    counts, so waiting does not slow it down. The speed (output tokens per second) comes
+    from finished turns alone: some CLIs report a turn's tokens only when it ends."""
+    now = time.time() if now is None else now
+    out = {"seconds": 0.0, "input": 0, "output": 0, "speed": None}
+    done_seconds = done_output = 0.0
+    for tn in turns:
+        if not tn.get("started"):
+            continue
+        seconds = max(0.0, (now if tn.get("running") else tn.get("ended") or tn["started"]) - tn["started"])
+        tokens = tn.get("tokens") or {}
+        out["seconds"] += seconds
+        out["input"] += tokens.get("input", 0)
+        out["output"] += tokens.get("output", 0)
+        if not tn.get("running") and tokens.get("output"):
+            done_seconds += seconds
+            done_output += tokens["output"]
+    out["seconds"] = round(out["seconds"], 1)
+    if done_seconds >= 1:
+        out["speed"] = round(done_output / done_seconds, 1)
+    return out
 
 
 def current_activity(logs: Path, name: str, member: dict[str, Any]) -> dict[str, Any] | None:

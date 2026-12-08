@@ -187,6 +187,10 @@ class DshBackend(Backend):
                          if failed else None)
         elif kind == "error":
             steps.fail(event.get("message") or "error")
+        elif kind == "status" and isinstance(event.get("usage"), dict):
+            # one model call; cache hits are counted apart from inputTokens
+            u = event["usage"]
+            steps.tokens((u.get("inputTokens") or 0) + (u.get("cacheReadTokens") or 0), u.get("outputTokens"))
         else:
             return kind in ("session", "status")
         return True

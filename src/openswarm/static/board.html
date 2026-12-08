@@ -326,6 +326,19 @@ details.brief { margin-top: 12px; font-size: 13.5px; }
 details.brief summary { cursor: pointer; color: var(--link); list-style: none; }
 details.brief summary::-webkit-details-marker { display: none; }
 .sec-title { margin: 22px 0 10px; font-size: 15px; font-weight: 650; }
+.speed { margin-top: 16px; padding: 14px 16px 13px; border-radius: 14px; background: var(--card-2); font-variant-numeric: tabular-nums; }
+.speed-top { display: flex; align-items: center; gap: 12px; }
+.gauge { flex: none; width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; color: var(--accent); background: var(--accent-soft); }
+.gauge svg { width: 22px; height: 22px; }
+.gauge .needle { transform-origin: 12px 14px; transition: transform .6s cubic-bezier(.2, .8, .2, 1); }
+.speed-main { min-width: 0; }
+.speed-val { font-size: 22px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
+.speed-val small { margin-left: 4px; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+.speed-cap { margin-top: 2px; font-size: 12px; color: var(--faint); }
+.speed-row { margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.speed-row div { min-width: 0; }
+.speed-row span { display: block; font-size: 11.5px; color: var(--faint); }
+.speed-row b { display: block; margin-top: 1px; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .turns { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
 .turns::-webkit-scrollbar { display: none; }
 .turn-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 4px 12px; font-size: 13px; background: var(--card-2); color: var(--muted); cursor: pointer; }
@@ -442,7 +455,7 @@ details.brief summary::-webkit-details-marker { display: none; }
       <div class="title-row"><h1 id="title">OpenSwarm</h1><span class="pill" id="pill" hidden></span></div>
       <div class="sub" id="sub"></div>
     </div>
-    <span class="conn" id="conn"><i></i><span></span></span>
+    <span class="conn off" id="conn" hidden><i></i><span></span></span>
   </header>
 
   <main class="content">
@@ -471,6 +484,7 @@ details.brief summary::-webkit-details-marker { display: none; }
   </header>
   <div class="sheet-body" id="sheet-body">
     <div id="sheet-info"></div>
+    <div class="speed" id="speed" hidden></div>
     <div class="sec-title" data-i="progress"></div>
     <div class="turns" id="turns"></div>
     <div class="turn-sum" id="turn-sum"></div>
@@ -491,7 +505,7 @@ details.brief summary::-webkit-details-marker { display: none; }
   const I18N = {
     en: {
       swarms: "Swarms", appearance: "Appearance", language: "Language", auto: "Match system", light: "Light", dark: "Dark",
-      team: "Team", channels: "Channels", live: "Live", offline: "Reconnecting…",
+      team: "Team", channels: "Channels", offline: "Reconnecting…",
       working: (n) => `${n} working`, waiting: "Waiting", ended: "Ended",
       started: (d) => `Started ${d}`, messages: (n) => `${n} message${n === 1 ? "" : "s"}`, members: (n) => `${n} member${n === 1 ? "" : "s"}`,
       coordinator: "Coordinator", coordNote: "The agent you talk to",
@@ -505,7 +519,8 @@ details.brief summary::-webkit-details-marker { display: none; }
       noSwarms: "No swarms yet", noSwarmsBody: "Ask your agent to do something “with a swarm”. The team and its conversation will appear here.",
       watching: (p) => `Watching ${p}`, notFound: "Swarm not found", notFoundBody: "Pick another one from the list.",
       noPosts: "No messages yet", noPostsBody: "The team will start talking here soon.", idle: "Idle",
-      progress: "Progress", close: "Close", defaultModel: "Tool default", thinking: "Thinking",
+      progress: "Progress", close: "Close", speed: "Output speed", runTime: "Run time", inTok: "Input tokens",
+      outTok: "Output tokens", speedSoon: "Shown once a turn ends", speedTip: "Counts only the time it spends running; waiting does not count.", defaultModel: "Tool default", thinking: "Thinking",
       verbs: { read: "Read", edit: "Edit", write: "Write", run: "Run", search: "Search", web: "Browse", post: "Post",
                board: "Read the board", wait: "Wait for messages", team: "Manage the team", plan: "Update the plan",
                agent: "Start a subtask", tool: "Use" },
@@ -522,7 +537,7 @@ details.brief summary::-webkit-details-marker { display: none; }
     },
     zh: {
       swarms: "所有 Swarm", appearance: "外观", language: "语言", auto: "跟随系统", light: "浅色", dark: "深色",
-      team: "团队", channels: "频道", live: "实时更新", offline: "正在重新连接…",
+      team: "团队", channels: "频道", offline: "正在重新连接…",
       working: (n) => `${n} 位正在工作`, waiting: "等待中", ended: "已结束",
       started: (d) => `开始于 ${d}`, messages: (n) => `${n} 条消息`, members: (n) => `${n} 位成员`,
       coordinator: "协调者", coordNote: "与你对话的智能体",
@@ -536,7 +551,8 @@ details.brief summary::-webkit-details-marker { display: none; }
       noSwarms: "还没有 Swarm", noSwarmsBody: "让你的智能体“用 swarm 来做”一件事，团队和它们的对话就会出现在这里。",
       watching: (p) => `正在查看 ${p}`, notFound: "找不到这个 Swarm", notFoundBody: "请从左侧列表中选择另一个。",
       noPosts: "还没有消息", noPostsBody: "团队成员很快会在这里开始交流。", idle: "空闲",
-      progress: "工作进度", close: "关闭", defaultModel: "工具默认", thinking: "思考",
+      progress: "工作进度", close: "关闭", speed: "输出速度", runTime: "运行时长", inTok: "输入 token",
+      outTok: "输出 token", speedSoon: "第一轮结束后显示", speedTip: "只计算运行中的时间，等待不计入。", defaultModel: "工具默认", thinking: "思考",
       verbs: { read: "读取", edit: "修改", write: "写入", run: "运行", search: "查找", web: "查阅网页", post: "发消息",
                board: "查看消息板", wait: "等待新消息", team: "管理团队", plan: "更新计划", agent: "派出子任务", tool: "使用" },
       items: (n) => `${n} 项`, turnN: (n) => `第 ${n} 轮`,
@@ -708,8 +724,8 @@ details.brief summary::-webkit-details-marker { display: none; }
   function setLive(ok) {
     S.live = ok;
     const el = $("conn");
-    el.classList.toggle("off", !ok);
-    el.querySelector("span").textContent = ok ? t("live") : t("offline");
+    el.hidden = ok;   // connected is the normal state: nothing to say
+    el.querySelector("span").textContent = t("offline");
   }
 
   const hashId = () => decodeURIComponent(location.hash.replace(/^#/, "")).trim();
@@ -1084,6 +1100,42 @@ details.brief summary::-webkit-details-marker { display: none; }
     return zh ? `${h} 小时 ${m} 分` : `${h}h ${m}m`;
   }
 
+  function fmtTokens(n) {
+    n = n || 0;
+    const r = (x) => (x >= 100 ? Math.round(x) : Math.round(x * 10) / 10).toLocaleString();
+    if (lang() === "zh") return n >= 1e8 ? `${r(n / 1e8)} 亿` : n >= 1e4 ? `${r(n / 1e4)} 万` : n.toLocaleString();
+    return n >= 1e9 ? `${r(n / 1e9)}B` : n >= 1e6 ? `${r(n / 1e6)}M` : n >= 1e4 ? `${r(n / 1e3)}K` : n.toLocaleString();
+  }
+
+  // The speed card: output tokens per second of running time, with run time and tokens.
+  function renderSpeed(u) {
+    const box = $("speed");
+    if (!u || !(u.seconds > 0)) { box.hidden = true; box.dataset.key = ""; return; }
+    const speed = typeof u.speed === "number" ? u.speed : null;
+    const key = JSON.stringify([speed, Math.floor(u.seconds), u.input, u.output, lang()]);
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    // the needle sweeps from -120deg (0 tok/s) towards +120deg (150 tok/s and up)
+    const angle = speed === null ? -120 : -120 + 240 * Math.min(speed, 150) / 150;
+    const old = box.querySelector(".needle");
+    const from = old ? old.dataset.a : -120;
+    box.title = t("speedTip");
+    box.innerHTML =
+      `<div class="speed-top"><div class="gauge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round">` +
+      `<path d="M5.1 18.1A8.5 8.5 0 1 1 18.9 18.1" stroke-width="1.9"/>` +
+      `<path d="M12 6.6v1.3M7.1 8.6l.9.9M16.9 8.6l-.9.9M5.1 13.5h1.3M18.9 13.5h-1.3" stroke-width="1.5" opacity=".55"/>` +
+      `<g class="needle" data-a="${angle}" style="transform: rotate(${from}deg)"><path d="M12 14V8.2" stroke-width="2"/></g>` +
+      `<circle cx="12" cy="14" r="1.9" fill="currentColor" stroke="none"/></svg></div>` +
+      `<div class="speed-main"><div class="speed-val">${speed === null ? "—" : esc(speed >= 100 ? Math.round(speed) : speed.toFixed(1))}<small>tok/s</small></div>` +
+      `<div class="speed-cap">${esc(speed === null ? t("speedSoon") : t("speed"))}</div></div></div>` +
+      `<div class="speed-row"><div><span>${esc(t("runTime"))}</span><b>${esc(fmtDur(u.seconds))}</b></div>` +
+      `<div><span>${esc(t("inTok"))}</span><b>${esc(fmtTokens(u.input))}</b></div>` +
+      `<div><span>${esc(t("outTok"))}</span><b>${esc(fmtTokens(u.output))}</b></div></div>`;
+    box.hidden = false;
+    const needle = box.querySelector(".needle");
+    requestAnimationFrame(() => requestAnimationFrame(() => { needle.style.transform = `rotate(${angle}deg)`; }));
+  }
+
   function openSheet(name) {
     if (SH.name !== name) { SH.turn = null; SH.key = ""; SH.infoKey = ""; SH.open.clear(); SH.firstTurns = true; }
     SH.name = name;
@@ -1093,6 +1145,7 @@ details.brief summary::-webkit-details-marker { display: none; }
     $("steps").innerHTML = "";
     $("turns").innerHTML = "";
     $("turn-sum").textContent = "";
+    renderSpeed(null);
     renderSheetInfo();
     S.memberKey = "";
     if (S.state) renderMembers(S.state);
@@ -1177,6 +1230,7 @@ details.brief summary::-webkit-details-marker { display: none; }
 
   function renderSheet(data) {
     const turns = data.turns || [], cur = data.turn;
+    renderSpeed(data.usage);
     // turn chips
     const chips = turns.map((tn) => `<button class="turn-chip${cur && tn.n === cur.n ? " on" : ""}" data-n="${tn.n}">
         <i class="dot ts-${tn.status}"></i>${esc(t("turnN", tn.n))}</button>`).join("");

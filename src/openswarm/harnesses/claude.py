@@ -187,6 +187,9 @@ class ClaudeBackend(Backend):
                 if isinstance(block, dict) and block.get("type") == "tool_result":
                     steps.close(block.get("tool_use_id"), bool(block.get("is_error")), block.get("content"))
         elif kind == "result":
+            u = event.get("usage") or {}  # the whole turn's tokens
+            steps.tokens(sum(u.get(k) or 0 for k in ("input_tokens", "cache_creation_input_tokens",
+                                                       "cache_read_input_tokens")), u.get("output_tokens"))
             failed = event.get("is_error")
             steps.finish((event.get("result") or event.get("subtype") or "error") if failed else None,
                          final=event.get("result"),

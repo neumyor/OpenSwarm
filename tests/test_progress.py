@@ -132,3 +132,33 @@ def test_agy_truncated_arguments():
     cut = '{"text": "@reviewer please review\\n\\nsha abc\\…'
     r = progress.parse_turn(lines(su(5, "ACTIVE", "{}"), su(5, "DONE", cut)), "/w")
     assert r["steps"][0]["kind"] == "post" and r["steps"][0]["label"].startswith("@reviewer please review sha abc")
+
+
+def test_tokens_from_every_harness():
+    """Each harness's usage fields become input (cached included) and output (thinking included)."""
+    claude = lines({"type": "result", "is_error": False, "result": "ok", "usage": {
+        "input_tokens": 10, "cache_creation_input_tokens": 20, "cache_read_input_tokens": 300, "output_tokens": 40}})
+    codex = lines({"type": "turn.completed", "usage": {"input_tokens": 500, "cached_input_tokens": 400,
+                                                       "output_tokens": 60, "reasoning_output_tokens": 20}})
+    dsh = lines(*[{"type": "status", "phase": "step_end", "usage": {"inputTokens": 100, "outputTokens": 7,
+                                                                  "cacheReadTokens": 900}}] * 2)
+    agy = lines(
+        {"event": "step_update", "step_update": {"step_index": 3, "state": "RUNNING", "step_type": "agent_response"}},
+        {"event": "step_update", "step_update": {"step_index": 3, "state": "DONE", "step_type": "agent_response",
+                                                 "usage": {"input_tokens": 50, "output_tokens": 5,
+                                                           "thinking_tokens": 3, "cache_read_tokens": 950}}})
+    assert progress.parse_turn(claude, backend="claude")["tokens"] == {"input": 330, "output": 40}
+    assert progress.parse_turn(codex, backend="codex")["tokens"] == {"input": 500, "output": 60}
+    assert progress.parse_turn(dsh, backend="dsh")["tokens"] == {"input": 2000, "output": 14}
+    assert progress.parse_turn(agy, backend="agy")["tokens"] == {"input": 1000, "output": 8}
+
+
+def test_usage_counts_running_time_only():
+    turns = [
+        {"started": 100, "ended": 160, "tokens": {"input": 1000, "output": 600}},   # 60 s at 10 tok/s
+        {"started": 1000, "ended": 1040, "tokens": {"input": 500, "output": 200}},  # 40 s, long after a wait
+        {"started": 2000, "running": True, "tokens": {"input": 0, "output": 0}},    # tokens come at the end
+    ]
+    u = progress.usage(turns, now=2010)
+    assert u == {"seconds": 110.0, "input": 1500, "output": 800, "speed": 8.0}
+    assert progress.usage([{"started": 5, "running": True, "tokens": {}}], now=9)["speed"] is None

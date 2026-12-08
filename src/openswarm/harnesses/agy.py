@@ -230,6 +230,11 @@ class AgyBackend(Backend):
         if kind == "step_update" and isinstance(event.get("step_update"), dict):
             su = event["step_update"]
             idx, state, stype = su.get("step_index"), su.get("state"), su.get("step_type")
+            if state == "DONE" and isinstance(su.get("usage"), dict):
+                # one model call; cache hits and thinking are counted apart
+                u = su["usage"]
+                steps.tokens((u.get("input_tokens") or 0) + (u.get("cache_read_tokens") or 0),
+                             (u.get("output_tokens") or 0) + (u.get("thinking_tokens") or 0))
             if stype == "tool":
                 info = su.get("tool_info") or {}
                 name, params = _tool_call(str(su.get("tool_name") or info.get("name") or ""), info.get("parameters"))
