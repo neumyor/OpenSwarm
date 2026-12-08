@@ -146,6 +146,12 @@ model; tool calls, resume and the board all worked with it.
    inside the workspace (`.git/index.lock: Operation not permitted`). OpenSwarm now
    passes the repository's git directory with `--add-dir`, for plain checkouts and
    worktrees alike.
+3. *Commits failed again with a newer Codex* (0.167 alpha, December 2026): it keeps every
+   `.git` folder read-only even when it is passed with `--add-dir`, though not the folders
+   inside it. OpenSwarm now also passes the worktree's own git folder
+   (`.git/worktrees/<name>`, which holds its index) and `.git/objects`, `.git/refs` and
+   `.git/logs`, so authors in a worktree commit again. In a plain checkout the index sits
+   in `.git` itself, so a Codex worker there cannot commit; give authors a worktree.
 
 **Sandbox:** `workspace-write` in safe mode, online with `web`
 (`sandbox_workspace_write.network_access=true`); `--dangerously-bypass-approvals-and-sandbox`
@@ -249,6 +255,12 @@ agy checks each part of a chained command (`ls && cat x || true`) on its own.
    `--add-dir`, not the one it started in, so a worker in a worktree ran `git commit` in
    the main checkout. OpenSwarm now grants the shared folders with `read_file(...)`
    rules instead of `--add-dir`.
+
+**Known problem, not fixed:** an agy worker sometimes ends a turn by saying it has no
+file, shell or `openswarm` tools, right after using them. In one run it wrote its module,
+then replied with the code and "once those tools are enabled, I can commit". The same
+reply turned up in a swarm that ran before the sandbox and folder changes above. Waking
+the worker with a note that its tools work ("you used them this turn") got it to finish.
 
 **Full mode:** `--dangerously-skip-permissions`.
 

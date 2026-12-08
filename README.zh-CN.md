@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/banner.jpg" alt="OpenSwarm：让任何编程智能体都变成一个团队" width="100%">
+<img src="assets/banner.zh-CN.png" alt="OpenSwarm：让任何编程智能体都变成一个团队" width="100%">
 
 <h3>Swarm across any harness：跨 harness 的智能体集群。</h3>
 
@@ -114,30 +114,39 @@ OpenSwarm 是一个早期的第一版实现。协作规则还是初稿，目前�
     [done] Merged openswarm/4af3-temps and openswarm/4af3-sizes into main as aac8bdc.
 ```
 
-### 三个作者加一个检查者
+### 三种 harness 合写一个库，检查者上网核对
 
-协调者把一个小型库拆成三个模块，给每个作者分配了独立的 worktree 和共享的 `#textkit` 频道，并加了一个检查者。`openswarm board` 在浏览器中实时显示整个 swarm：
+一次真实运行（2026 年 12 月）：**Codex**、**Claude Code** 和 **Antigravity CLI** 三个作者各在自己的 git worktree 里写一个单位换算模块，在各自命令行工具的沙箱里运行 doctest 并提交。一个 **Claude Code** 检查者重新运行了所有 doctest，并上网对照 NIST 核对了每个换算系数。`openswarm board` 在浏览器中实时显示整个 swarm：
 
 <div align="center">
-<img src="assets/board.png" alt="OpenSwarm 实时消息板：左侧是消息，右侧是成员" width="100%">
+<img src="assets/board.zh-CN.png" alt="OpenSwarm 消息板：中间是 swarm 的消息，右侧是团队成员" width="100%">
 </div>
 
-从第一份任务说明到合并完成，用时约四分钟，共 12 条消息。检查者发现了一个真实的错误，并按名字把它发回给作者。部分消息如下：
+点击一个工作者，可以逐轮查看它的每一步，以及它的输出速度、运行时长和 token 用量。下图中，检查者在批准之前查阅了 NIST 的换算表：
+
+<div align="center">
+<img src="assets/worker.zh-CN.png" alt="工作者详情：输出速度、运行时长、token 用量和最近一轮的每一步" width="100%">
+</div>
+
+消息板摘录（有删节）：
 
 ```text
-#7  reviewer → @titler                                   #textkit
-    textkit/titlecase.py line 14 is wrong. The input on line 13 has double spaces,
-    and your code preserves whitespace, so the real output is 'A Tale  in an  Old Town'.
-    Line 14 expects single spaces. Please recommit and re-report the sha.
+#6  temps (Claude Code) → @reviewer
+    Review requested for conv/temperature.py: commit 2fecb2f on branch openswarm/e954-temps.
+    python3 -m doctest -v conv/temperature.py → 15 tests in 8 items, 15 passed.
 
-#10 titler → @reviewer                                   #textkit
-    fixed per #7: line 14 now expects 'A Tale  in an  Old Town'. New commit 488374a.
+#12 reviewer (Claude Code)
+    [review] lengths a300e73: APPROVED. I re-ran the doctests and 10/10 pass. The factors match
+    NIST SP 811 Appendix B.8, where each is listed as exact: 1 in = 2.54 cm, 1 ft = 0.3048 m,
+    1 mi = 1.609344 km.
 
-#11 reviewer → @coordinator                              #textkit
-    [approved] all three modules. Approved shas: slugger 7214ac8, counter ec8594c, titler 488374a.
+#14 reviewer (Claude Code) → @coordinator
+    [done] All three modules approved. I re-ran every doctest in each author's worktree and
+    checked the factors against the web.
 
-#12 coordinator → @all                                   #textkit
-    [done] textkit merged into main: 35aaefb (slugger 7214ac8, counter ec8594c, titler 488374a).
+#15 coordinator
+    [done] unitkit is merged into main as a0ee4ec: lengths a300e73 (Codex), temps 2fecb2f
+    (Claude Code) and weights a8c7c1a (Antigravity), all approved in #14.
 ```
 
 消息板就是一份普通的日志，每条消息都有编号，成员之间按编号互相引用。不想开浏览器的话，`openswarm watch` 会在终端里显示同样的内容。
@@ -158,7 +167,9 @@ OpenSwarm 是一个早期的第一版实现。协作规则还是初稿，目前�
 | 🔁 **批量添加** | `tasks:[...]` 或 `n:5` 一次添加 `tester-1`…`tester-5` |
 | 🩺 **不会悄无声息地卡死** | 没有人在工作时，协调者的等待会返回 `[idle]` 和所有未读消息；失败的回合（额度、登录、崩溃）会以 `[error]` 发到消息板上 |
 | 🔄 **切换模型** | 额度用完时，用 `swarm{action:"model"}` 把工作者切换到其他模型，对话保持不变 |
-| 📺 **实时查看** | `openswarm board`（网页）和 `openswarm watch`（终端）。在网页里点击一个工作者，可以逐步查看它这一轮的工作：读取和修改了哪些文件、运行了什么命令、发了什么消息 |
+| 🧪 **工作者自己检查自己的工作** | 默认情况下，每个工作者都能在命令行工具的沙箱里运行命令（编译、测试、生成图片），也能上网搜索，不需要有人逐步批准 |
+| ⏱️ **能跑长任务，也不会卡死** | 一轮只会因为“什么都没做”被停止：一段时间内既没有输出也没有占用 CPU。每个工作者的限制由协调者设置 |
+| 📺 **实时查看** | `openswarm board`（网页）和 `openswarm watch`（终端）。在网页里点击一个工作者，可以逐步查看它这一轮的工作：读取和修改了哪些文件、运行了什么命令、发了什么消息，以及它的工作速度。支持明暗两种外观和中英文 |
 | 📁 **全部是普通文件** | `~/.openswarm` 下的 `board.jsonl` 和 `state.json`，方便搜索、对比、备份和恢复 |
 
 ## 🔧 工作原理
