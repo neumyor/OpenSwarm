@@ -1,4 +1,6 @@
+import os
 import json
+import subprocess
 import sys
 import time
 
@@ -156,6 +158,10 @@ def test_backend_commands(tmp_path):
     codex = CodexBackend().launch(dict(member, session_ready=True, session="t1"), server, tmp_path)
     assert codex.argv[-3:] == ["resume", "t1", "-"]
     assert 'mcp_servers.openswarm.env={OPENSWARM_DIR = "/d", OPENSWARM_MEMBER = "w"}' in codex.argv
+    assert 'mcp_servers.openswarm.default_tools_approval_mode="approve"' in codex.argv
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    in_repo = CodexBackend().launch(member, server, tmp_path)
+    assert in_repo.argv[in_repo.argv.index("--add-dir") + 1] == os.path.realpath(tmp_path / ".git")
 
     dsh = DshBackend().launch(dict(member, session_ready=True, session="session-1"), server, tmp_path)
     patch = json.loads((tmp_path / "dsh" / "w.cordis.yml").read_text())

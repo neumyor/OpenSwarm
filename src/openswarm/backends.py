@@ -77,6 +77,19 @@ def claude_safe_tools() -> list[str]:
     return tools
 
 
+def git_common_dir(cwd: str) -> str | None:
+    """The repository's shared git directory (``.git``, or the main checkout's ``.git``
+    for a worktree), so a sandboxed worker can be allowed to commit."""
+    try:
+        out = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=cwd,
+                             capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if out.returncode != 0 or not out.stdout.strip():
+        return None
+    return os.path.realpath(out.stdout.strip())  # sandboxes want physical paths (/tmp is a link on macOS)
+
+
 def git_dir_outside(cwd: str) -> str | None:
     """The repository's shared git directory when it lies outside ``cwd`` (a git
     worktree), so a sandboxed worker can be allowed to commit there."""
@@ -306,18 +319,57 @@ class CodexBackend(Backend):
     name = "codex"
     binary = "codex"
 
+    @staticmethod
+    def candidates() -> list[str]:
+        """``codex`` on PATH and the copies bundled with the ChatGPT and Codex desktop apps."""
+        found = [shutil.which("codex") or ""]
+        if sys.platform == "darwin":
+            for app in ("ChatGPT", "Codex"):
+                found.append(f"/Applications/{app}.app/Contents/Resources/codex-cli/bin/codex")
+                found.append(os.path.expanduser(f"~/Applications/{app}.app/Contents/Resources/codex-cli/bin/codex"))
+        found.append(os.path.expanduser("~/.codex/plugins/.plugin-appserver/codex-cli/bin/codex"))
+        unique, seen = [], set()
+        for path in found:
+            if _executable_file(path) and os.path.realpath(path) not in seen:
+                seen.add(os.path.realpath(path))
+                unique.append(path)
+        return unique
+
+    @classmethod
+    def executable(cls) -> str:
+        """``$OPENSWARM_CODEX_BIN`` if set, else the newest Codex CLI found."""
+        pinned = os.environ.get("OPENSWARM_CODEX_BIN")
+        if _executable_file(pinned):
+            return pinned
+        best, best_version = "codex", None
+        for path in cls.candidates():
+            version = cli_version(path)
+            if version and (best_version is None or version > best_version):
+                best, best_version = path, version
+        return best
+
+    def available(self) -> bool:
+        return shutil.which(self.executable()) is not None
+
+    def describe(self, program, member):
+        return (f"Codex {_version_text(cli_version(program))} at {program}, "
+                f"model {member.get('model') or 'CLI default'}")
+
     def launch(self, member, server, swarm_dir):
         env_table = ", ".join(f"{k} = {_toml_str(v)}" for k, v in server["env"].items())
-        argv = [self.binary, "exec", "--json", "--skip-git-repo-check", "-C", member["cwd"],
+        argv = [self.executable(), "exec", "--json", "--skip-git-repo-check", "-C", member["cwd"],
                 "-c", f"mcp_servers.{SERVER_NAME}.command={_toml_str(server['command'])}",
                 "-c", f"mcp_servers.{SERVER_NAME}.args=[{', '.join(_toml_str(a) for a in server['args'])}]",
                 "-c", f"mcp_servers.{SERVER_NAME}.env={{{env_table}}}",
+                # never ask anyone: the swarm tools are trusted, everything else is decided by the sandbox
+                "-c", f'mcp_servers.{SERVER_NAME}.default_tools_approval_mode="approve"',
                 "-c", 'approval_policy="never"']
         if worker_mode() == "full":
             argv += ["--dangerously-bypass-approvals-and-sandbox"]
         else:
             argv += ["--sandbox", "workspace-write"]
-            git_dir = git_dir_outside(member["cwd"])
+            # Codex keeps .git read-only even inside the workspace; workers need it to commit.
+            git_dir = git_common_dir(member["cwd"])
             if git_dir:
                 argv += ["--add-dir", git_dir]
         if member.get("model"):
