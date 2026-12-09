@@ -26,6 +26,7 @@ from .store import LIVE_STATES, MAIN, Swarm, try_lock, wake_trigger
 POLL_SECONDS = 0.5
 IDLE_EXIT_SECONDS = 15 * 60
 KILL_GRACE_SECONDS = 10
+LAST_REPLY_CHARS = 600  # how much of a silent turn's last reply its boss is shown
 
 
 def _env_int(name: str, default: int) -> int:
@@ -46,6 +47,7 @@ class Turn:
     stopped_at: float | None = None  # set when the daemon stopped the turn
     stop_reason: str = ""
     watch: watchdog.Watch | None = None
+    head: int = 0  # the board's head when the turn started
 
 
 def _alive(pid: int | None) -> bool:
@@ -345,8 +347,9 @@ class Daemon:
                 return
             m.update(state="working", pid=proc.pid, interrupted=False, last_woken_seq=st["head"],
                      turn_started=time.strftime("%H:%M:%S"), **launch.member_updates)
+            head = st["head"]
         started = time.time()
-        self.turns[name] = Turn(proc, out_path, err_path, started, runtime, watch=watchdog.Watch(started))
+        self.turns[name] = Turn(proc, out_path, err_path, started, runtime, watch=watchdog.Watch(started), head=head)
         self.last_activity = time.time()
 
     def finish(self, name: str, turn: Turn) -> None:
@@ -365,6 +368,13 @@ class Daemon:
                 member["session"] = result.session
             if result.ok:
                 member["session_ready"] = True
+            # A turn that posted nothing leaves its boss nothing to go on, so keep what the worker
+            # said last; the boss sees it when the swarm goes idle.
+            silent = result.ok and member.get("last_post_seq", 0) <= turn.head
+            if silent and result.final.strip():
+                member["last_reply"] = result.final.strip()[:LAST_REPLY_CHARS]
+            else:
+                member.pop("last_reply", None)
             if member["state"] == "killed":
                 return
             member["state"] = "waiting"

@@ -256,11 +256,13 @@ agy checks each part of a chained command (`ls && cat x || true`) on its own.
    the main checkout. OpenSwarm now grants the shared folders with `read_file(...)`
    rules instead of `--add-dir`.
 
-**Known problem, not fixed:** an agy worker sometimes ends a turn by saying it has no
-file, shell or `openswarm` tools, right after using them. In one run it wrote its module,
-then replied with the code and "once those tools are enabled, I can commit". The same
-reply turned up in a swarm that ran before the sandbox and folder changes above. Waking
-the worker with a note that its tools work ("you used them this turn") got it to finish.
+**"I don't have access to the tools":** an agy worker sometimes ends a turn by saying it
+has no file, shell or `openswarm` tools, right after using them, and stops half done. In
+the runs where it happened, the turn's last model call had reached the model without the
+conversation (a few thousand tokens of input, where the turn's earlier calls had tens of
+thousands or more), so the cause is the model provider in front of agy. When such a turn
+posts nothing, the coordinator's `[idle]` shows what the worker said last, and the
+coordinator wakes it again: its files and conversation are kept, and it carries on.
 
 **Full mode:** `--dangerously-skip-permissions`.
 

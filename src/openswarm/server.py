@@ -228,6 +228,10 @@ def build_server() -> FastMCP:
                 if time.monotonic() - idle_since >= IDLE_CONFIRM_SECONDS or not live:
                     note = ("[idle] no worker is working or about to be woken: nobody will post "
                             "until you hand out the next step (or finish).")
+                    quiet = [f"{n} ended its last turn without posting; it said: {m['last_reply']}"
+                             for n, m in live.items() if m.get("last_reply")]
+                    if quiet:
+                        note += "\n" + "\n".join(quiet)
                     return _deliver(swarm, msgs, note)
             if time.monotonic() >= deadline:
                 return _json({"status": f"[timeout] nothing for you yet; still working: {', '.join(busy)}. "

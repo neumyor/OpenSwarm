@@ -138,6 +138,9 @@ def test_coordinator_wait_reports_idle(env, monkeypatch):
     swarm.post("w", "result nobody was told about")
     out = call(coord, "swarm_wait", since=1, timeout=5)
     assert out["status"].startswith("[idle]") and out["messages"][-1]["text"] == "result nobody was told about"
+    swarm.update_member("w", last_reply="I don't have access to the openswarm tools.")
+    out = call(coord, "swarm_wait", since=2, timeout=5)
+    assert "w ended its last turn without posting; it said: I don't have access" in out["status"]
 
 
 def test_first_add_needs_a_title(env):

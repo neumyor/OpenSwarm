@@ -69,7 +69,8 @@ class FakeBackend(Backend):
             data = json.loads(stdout.strip().splitlines()[-1])
         except ValueError:
             data = {}
-        return TurnResult(bool(data.get("ok")), session=data.get("session"), error=data.get("error", ""))
+        return TurnResult(bool(data.get("ok")), session=data.get("session"), final=data.get("final", ""),
+                          error=data.get("error", ""))
 
 
 WORKER = """
@@ -120,6 +121,24 @@ def test_daemon_runs_first_turn_then_wakes_on_mention(tmp_path):
     swarm.post("coordinator", "@w again")
     _run_until(daemon, lambda s: s["members"]["w"].get("turns") == 2 and not daemon.turns)
     assert "[openswarm] The board has new posts" in swarm.messages(0)[-1]["text"]
+
+
+SILENT = """
+import json
+print(json.dumps({"ok": True, "session": "s1", "final": "I don't have access to the openswarm tools."}))
+"""
+
+
+def test_silent_turn_keeps_its_last_reply(tmp_path):
+    swarm = Swarm.create("t", cwd=str(tmp_path))
+    _add(swarm, "w")
+    daemon = Daemon(swarm, {"fake": FakeBackend(SILENT)})
+    _run_until(daemon, lambda s: s["members"]["w"].get("turns") == 1 and not daemon.turns)
+    assert swarm.read_state()["members"]["w"]["last_reply"] == "I don't have access to the openswarm tools."
+    daemon.backends["fake"] = FakeBackend(WORKER)   # the next turn posts: nothing to keep
+    swarm.post("coordinator", "@w your tools work, try again")
+    _run_until(daemon, lambda s: s["members"]["w"].get("turns") == 2 and not daemon.turns)
+    assert "last_reply" not in swarm.read_state()["members"]["w"]
 
 
 def test_failed_turn_is_reported_and_brief_is_resent(tmp_path):
