@@ -196,6 +196,7 @@ Prefer the terminal? `openswarm watch` streams the same board.
 | 🔄 **Model switching** | `swarm{action:"model"}` moves a worker to another model when its quota runs out, and its conversation is kept. |
 | 🧪 **Workers check their own work** | By default every worker can run commands in its CLI's sandbox (build, test, render a figure) and search the web, and nobody has to approve each step. |
 | ⏱️ **Long turns, no hangs** | A turn is stopped only for doing nothing: no output and no CPU use for a while. The coordinator sets each worker's limits. |
+| 🧠 **Learns from each swarm** | When a swarm ends, or you correct it, the coordinator writes down what it learned about leading one. The next swarm starts with those lessons. You can read and edit them on the board. |
 | 📺 **Live board** | `openswarm board` (web) and `openswarm watch` (terminal). Click a worker to follow its turn step by step: the files it reads and edits, the commands it runs, what it posts, and how fast it works. Light or dark, English or Chinese. |
 | 📁 **Just files** | `board.jsonl` and `state.json` under `~/.openswarm`. Easy to grep, diff, back up and resume. |
 
@@ -235,7 +236,7 @@ Everything lives in `~/.openswarm/swarms/<id>/`: `board.jsonl`, `state.json`, an
 
 | Tool | What it does |
 |---|---|
-| `swarm` | `add` workers (the first `add` names the swarm with `title`; per worker: `backend`, `model`, `tasks`/`n`, `fork`, `workspace`, `channels`), `status`, `kill`, `model`, `models`, `title`, `channel` (`create`/`subscribe`/`unsubscribe`/`list`/`archive`), `list`/`resume` old swarms, `guide` |
+| `swarm` | `add` workers (the first `add` names the swarm with `title`; per worker: `backend`, `model`, `tasks`/`n`, `fork`, `workspace`, `channels`), `status`, `kill`, `model`, `models`, `title`, `channel` (`create`/`subscribe`/`unsubscribe`/`list`/`archive`), `list`/`resume` old swarms, `guide`, `lessons` (read or rewrite the coordinator's lessons) |
 | `post_message` | Post to the board, or to a `channel`. `@name`, `@all` and `@#channel` decide who is woken; `fyi @name` only informs. |
 | `read_board` | Your unread posts by default, or `since` a number, specific `seqs`, one `channel` (or `"*"`), or `status:true` for every member's state and positions. |
 | `swarm_wait` | **Coordinator:** blocks until something concerns it, the swarm is idle, or a timeout passes. **Worker:** parks it, at no cost, until it is mentioned. |
@@ -326,7 +327,7 @@ Set these as env vars on the MCP server entry:
 | `OPENSWARM_CLAUDE_BIN` | the newest Claude Code found (`claude` on PATH, or the copy bundled with the Claude desktop app) | Which Claude Code binary runs Claude workers |
 | `OPENSWARM_AGY_TOOLS` | | More agy permission rules for Antigravity workers, comma-separated; `tests` is the test preset. Mostly useful without `run`, e.g. `tests,command(python3)` |
 | `OPENSWARM_CODEX_BIN` | the newest Codex found (`codex` on PATH, or the copy bundled with the ChatGPT or Codex desktop app) | Which Codex binary runs Codex workers |
-| `OPENSWARM_HOME` | `~/.openswarm` | Where swarms are stored |
+| `OPENSWARM_HOME` | `~/.openswarm` | Where swarms and the coordinator's lessons (`lessons.md`) are stored |
 
 The three turn limits (`STALL`, `STALL_GRACE`, `MAX_TURN`) are only starting values: the
 coordinator can change them for any worker at any time (`limits` on `add`, or

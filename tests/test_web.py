@@ -125,3 +125,27 @@ def test_half_written_state_does_not_kill_server(board, tmp_path):
     assert status == 503 and "error" in json.loads(body)
     status, _, body = fetch(board + "/api/swarms")  # list_all skips the broken swarm
     assert status == 200 and json.loads(body)["swarms"] == []
+
+
+def post(url, data, headers=None):
+    req = urllib.request.Request(url, data=json.dumps(data).encode(), method="POST",
+                                 headers={"Content-Type": "application/json", **(headers or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            return resp.status, json.loads(resp.read())
+    except urllib.error.HTTPError as err:
+        return err.code, json.loads(err.read())
+
+
+def test_lessons_api(board):
+    from openswarm import lessons
+    status, _, body = fetch(board + "/api/lessons")
+    assert status == 200 and json.loads(body) == {"text": "", "limit": lessons.LIMIT, "editable": True}
+    # another site's page cannot add the header, so it cannot write
+    assert post(board + "/api/lessons", {"text": "- injected"})[0] == 403
+    status, data = post(board + "/api/lessons", {"text": "- split by files\n"}, {"X-OpenSwarm": "1"})
+    assert status == 200 and data["text"] == "- split by files" and lessons.read() == "- split by files\n"
+    status, data = post(board + "/api/lessons", {"text": "x" * (lessons.LIMIT + 1)}, {"X-OpenSwarm": "1"})
+    assert status == 400 and "under" in data["error"]
+    assert post(board + "/api/lessons", {"nope": 1}, {"X-OpenSwarm": "1"})[0] == 400
+    assert json.loads(fetch(board + "/api/lessons")[2])["text"] == "- split by files"

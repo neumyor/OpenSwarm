@@ -22,7 +22,7 @@ from typing import Any, Literal
 import anyio
 from mcp.server.fastmcp import FastMCP
 
-from . import compat, prompts, watchdog, workspace
+from . import compat, lessons, prompts, watchdog, workspace
 from .harnesses import BACKENDS, default_backend, worker_access
 from .daemon import ensure_daemon
 from .store import (LIVE_STATES, MAIN, NAME_RE, RESERVED, Swarm, addressed_to, channel_mentions,
@@ -36,6 +36,16 @@ MAX_BATCH = 16
 
 def _json(data: Any) -> str:
     return json.dumps(data, ensure_ascii=False, indent=1)
+
+
+def _lessons() -> dict[str, Any]:
+    """What the coordinator learned in earlier swarms, for the start of a new one."""
+    text = lessons.read().strip()
+    if not text:
+        return {"lessons": "(none yet)", "lessons_note": "Record what this swarm teaches you with "
+                "swarm{action:'lessons', text} when it ends or when the user corrects you."}
+    return {"lessons": text, "lessons_note": "What you learned in earlier swarms. Weigh them with your "
+            "own judgement; what the user says now comes first."}
 
 
 def _cli(sub: str, swarm: Swarm) -> str:
@@ -146,6 +156,10 @@ def build_server() -> FastMCP:
             result["warning"] = f"nobody live matches {', '.join('@' + n for n in unknown)}"
         elif not wakes:
             result["note"] = "nobody was @mentioned, so nobody is woken by this post"
+        if not session.is_worker and not wakes and "[done]" in text:
+            result["lessons"] = ("Before you report to the user: if this swarm taught you something to do "
+                                 "differently next time, or the user corrected you, update your lessons with "
+                                 "swarm{action:'lessons'}.")
         return _json(result)
 
     @mcp.tool()
@@ -265,13 +279,13 @@ def build_server() -> FastMCP:
 
     @mcp.tool()
     def swarm(action: Literal["add", "status", "kill", "model", "models", "limits", "title", "channel",
-                              "list", "resume", "guide"],
+                              "list", "resume", "guide", "lessons"],
               name: str | None = None, brief: str | None = None, backend: str | None = None,
               model: str | None = None, cwd: str | None = None, tasks: list[str] | None = None,
               n: int | None = None, fork: str | None = None, workspace: str | None = None,
               channels: list[str] | None = None, op: str | None = None, channel: str | None = None,
               topic: str | None = None, title: str | None = None, swarm_id: str | None = None,
-              limits: dict[str, float] | None = None) -> str:
+              limits: dict[str, float] | None = None, text: str | None = None) -> str:
         """Manage the swarm. Actions:
         - add{name, brief, title?, backend?, model?, cwd?, tasks?, n?, fork?, workspace?, channels?, limits?}:
           start a worker in its own agent session. The brief is posted on the board as
@@ -299,15 +313,24 @@ def build_server() -> FastMCP:
         - channel{op: create|subscribe|unsubscribe|list|archive, channel, topic?, name?}.
         - list / resume{swarm_id}: find and reattach a swarm after a restart.
         - guide: the full coordinator guide.
+        - lessons{text?}: what you learned in earlier swarms (also shown by the first add).
+          With text, replace them all with text: add, merge and drop lessons as you see fit.
         Workers can use status, models, and add/kill/model/channel-subscribe for their own helpers."""
         if action == "guide":
-            return prompts.COORDINATOR_GUIDE
+            text = lessons.read().strip()
+            return prompts.COORDINATOR_GUIDE + (f"\n## Your lessons from earlier swarms\n\n{text}\n" if text else "")
         if action == "models":
             return _models()
-        if action in ("list", "resume", "title") and session.is_worker:
+        if action in ("list", "resume", "title", "lessons") and session.is_worker:
             raise ValueError(f"only the coordinator can use {action!r}")
         if action == "list":
             return _json({"swarms": Swarm.list_all()[:20]})
+        if action == "lessons":
+            if text is None:
+                return _json({**_lessons(), "path": str(lessons.path())})
+            saved = lessons.write(text)
+            return _json({"status": "saved", "characters": len(saved), "path": str(lessons.path()),
+                          "note": "earlier versions are kept in " + str(lessons.history())})
         if action == "resume":
             if not swarm_id:
                 raise ValueError("resume needs swarm_id (see action 'list')")
@@ -481,6 +504,7 @@ def build_server() -> FastMCP:
         title = (title or "").strip()
         if title and session.is_worker:
             raise ValueError("only the coordinator can name the swarm")
+        created = False
         if session.swarm is None:
             if session.is_worker:
                 raise ValueError("this worker is not in a swarm")
@@ -490,6 +514,7 @@ def build_server() -> FastMCP:
                                  "with the first add")
             session.swarm = Swarm.create(title=title, cwd=os.getcwd(), coordinator_backend=default_backend())
             session.pending_title = ""
+            created = True
         elif title:
             with session.swarm.edit() as st:
                 st["title"] = title
@@ -554,6 +579,7 @@ def build_server() -> FastMCP:
         ensure_daemon(swarm)
         boss = session.member
         return _json({
+            **(_lessons() if created else {}),
             "status": "added", "workers": added, "backend": backend, "model": model or "(CLI default)",
             "swarm_id": swarm.id, "worker_access": worker_access(),
             "watch": _cli("watch", swarm), "board": _cli("board", swarm),

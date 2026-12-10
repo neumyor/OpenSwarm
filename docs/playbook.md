@@ -132,6 +132,14 @@ own folders) and search and read the web (`OPENSWARM_WORKER_ALLOW=web,run`, see
 - **Look inside a worker** when a report is unclear: open the board, click the worker,
   and read its steps (see [board.md](board.md)).
 
+## Lessons
+
+The coordinator keeps notes on what it learned leading swarms, and reads them at the
+start of each new one. It updates them when a swarm ends or when you correct it.
+Open **Lessons** at the bottom left of the board to read them; edit or delete any that
+are wrong. A lesson that holds for one project only (a build command, a style guide)
+belongs in that project's own notes, such as its `AGENTS.md`.
+
 ## Resuming
 
 Swarms survive restarts. Ask the coordinator to `swarm{action:"list"}` and

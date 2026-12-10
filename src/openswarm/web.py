@@ -7,9 +7,12 @@ Standard library only: a small ``ThreadingHTTPServer`` serves one static page
 - ``GET /api/swarms``              ``{"swarms": [...], "home": ...}`` newest first
 - ``GET /api/swarm/<id>?since=N``  ``{"state": ..., "messages": [...]}``
 - ``GET /api/swarm/<id>/member/<name>?turn=N``  a worker's turns and the steps of one
+- ``GET /api/lessons``, ``POST /api/lessons``  the coordinator's lessons (``{"text"}``)
 
 Everything is read through :class:`openswarm.store.Swarm`; the server never
-writes to a swarm.
+writes to a swarm. The one thing it writes is the lessons, and only for a page on
+this machine: the board must listen on loopback and the request must carry the
+``X-OpenSwarm`` header, which a page from another site cannot send.
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ from importlib.resources import files
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import progress
+from . import lessons, progress
 from .harnesses import labels
 from .store import Swarm, home, mentions
 
@@ -126,6 +129,34 @@ class _Handler(BaseHTTPRequestHandler):
     def do_HEAD(self) -> None:
         self.do_GET()
 
+    def do_POST(self) -> None:
+        try:
+            if not self._host_ok():
+                self._error(HTTPStatus.FORBIDDEN, "forbidden host")
+            elif urlsplit(self.path).path != "/api/lessons":
+                self._error(HTTPStatus.NOT_FOUND, "not found")
+            elif not getattr(self.server, "loopback_only", False) or self.headers.get("X-OpenSwarm") != "1":
+                self._error(HTTPStatus.FORBIDDEN, "lessons can be edited only from the board on this machine")
+            else:
+                size = int(self.headers.get("Content-Length") or 0)
+                data = json.loads(self.rfile.read(min(size, 4 * lessons.LIMIT)) or b"{}")
+                if not isinstance(data, dict) or not isinstance(data.get("text"), str):
+                    self._error(HTTPStatus.BAD_REQUEST, "send {\"text\": \"...\"}")
+                    return
+                try:
+                    text = lessons.write(data["text"])
+                except ValueError as exc:
+                    self._error(HTTPStatus.BAD_REQUEST, str(exc))
+                    return
+                self._json(HTTPStatus.OK, {"text": text, "limit": lessons.LIMIT})
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as exc:
+            try:
+                self._error(HTTPStatus.BAD_REQUEST, f"{type(exc).__name__}: {exc}")
+            except OSError:
+                pass
+
     def do_GET(self) -> None:
         try:
             self._route()
@@ -147,6 +178,9 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, self.server.page, "text/html; charset=utf-8")
         elif path in ("/favicon.ico", "/favicon.png"):
             self._send(HTTPStatus.OK, self.server.icon, "image/png")
+        elif path == "/api/lessons":
+            self._json(HTTPStatus.OK, {"text": lessons.read().strip(), "limit": lessons.LIMIT,
+                                       "editable": bool(getattr(self.server, "loopback_only", False))})
         elif path == "/api/swarms":
             self._json(HTTPStatus.OK, {"swarms": Swarm.list_all(), "home": str(home())})
         elif path.startswith("/api/swarm/") and "/member/" in path:

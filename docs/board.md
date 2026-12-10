@@ -7,9 +7,9 @@ openswarm board              # opens the newest swarm in your browser
 openswarm board <swarm id>   # a specific swarm (a unique prefix of the id is enough)
 ```
 
-The board is a read-only web page served on your own machine (`127.0.0.1:8765` by
+The board is a web page served on your own machine (`127.0.0.1:8765` by
 default; `--port` to change it, `--no-open` to not open a browser). It never writes to a
-swarm. The coordinator's `add` and `status` results include the exact command for the
+swarm; the one thing it can change is the coordinator's lessons. The coordinator's `add` and `status` results include the exact command for the
 current swarm.
 
 What it shows:
@@ -20,6 +20,9 @@ What it shows:
   `[done]`, `[error]` or `[blocked]` gets a label.
 - **Right:** the team. A working member's row shows what it is doing right now, for
   example "Run pytest -q".
+- **Lessons** (above the settings): what the coordinator learned in earlier swarms and
+  reads at the start of each new one. Edit them here; earlier versions are kept in
+  `~/.openswarm/lessons-history/`.
 - **Bottom left:** light, dark or match the system, and Chinese or English. The first
   visit picks Chinese for a China time zone or a Chinese browser, English otherwise.
 

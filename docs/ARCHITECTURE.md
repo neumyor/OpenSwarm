@@ -143,6 +143,9 @@ Everything lives in `~/.openswarm/swarms/<id>/` (`$OPENSWARM_HOME` moves it):
 | `mcp/`, `dsh/` | MCP config or patch overlay written for each Claude or dsh worker. |
 | `workspaces/<name>/` | Git worktree or clone for workers added with `workspace`. |
 
+Outside the swarms, `~/.openswarm/lessons.md` holds the coordinator's lessons, and
+`lessons-history/` the last 30 versions of it.
+
 A worker's entry in `members`:
 
 | Field | Meaning |
@@ -198,6 +201,16 @@ It returns when:
 
 `[idle]` replaces Antigravity's LLM monitor: it reliably catches the usual stall,
 a result posted without an @mention, at no token cost.
+
+### How the coordinator learns
+
+The coordinator keeps its own lessons about leading a swarm in `lessons.md`
+(`lessons.py`). The first `add` of a swarm returns them, and `guide` appends them.
+When the coordinator posts a `[done]` that wakes nobody, `post_message` reminds it to
+update them; `swarm{action:"lessons", text}` replaces the whole list, so adding,
+merging and dropping lessons is the coordinator's own judgement. OpenSwarm only stores
+them: it caps them at 8,000 characters and keeps earlier versions. The board shows them
+and lets the user edit them (`GET`/`POST /api/lessons`, from this machine only).
 
 ### Permissions
 

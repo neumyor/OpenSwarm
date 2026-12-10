@@ -199,3 +199,36 @@ def test_coordinator_sets_limits(env):
         call(mcp, "swarm", action="limits", name="w", limits={"stall": 1})
     with pytest.raises(Exception, match="name is required"):
         call(mcp, "swarm", action="limits", limits={"stall_minutes": 5})
+
+
+def test_lessons_carry_from_one_swarm_to_the_next(env, monkeypatch):
+    from openswarm import lessons
+    coord = server_mod.build_server()
+    out = call(coord, "swarm", action="add", title="first", name="w", brief="x")
+    assert out["lessons"] == "(none yet)" and "lessons_note" in out
+    assert "lessons" not in call(coord, "swarm", action="add", name="v", brief="y")  # only when a swarm starts
+
+    note = call(coord, "post_message", text="[done] all merged")
+    assert "swarm{action:'lessons'}" in note["lessons"]
+    assert "lessons" not in call(coord, "post_message", text="@w [done]? not yet")
+
+    text = "- 2026-12-10 (first): brief goals, not steps."
+    assert call(coord, "swarm", action="lessons", text=text)["status"] == "saved"
+    assert call(coord, "swarm", action="lessons")["lessons"] == text
+    assert text in call(coord, "swarm", action="guide")
+
+    swarm = Swarm.find(out["swarm_id"])
+    worker = as_worker(monkeypatch, swarm, "w")
+    with pytest.raises(Exception, match="coordinator"):
+        asyncio.run(worker.call_tool("swarm", {"action": "lessons", "text": "mine"}))
+
+    monkeypatch.delenv("OPENSWARM_DIR")
+    monkeypatch.delenv("OPENSWARM_MEMBER")
+    nxt = server_mod.build_server()
+    assert call(nxt, "swarm", action="add", title="second", name="w", brief="x")["lessons"] == text
+
+    call(nxt, "swarm", action="lessons", text="- merged into one lesson")
+    assert [p.read_text() for p in lessons.history().glob("*.md")] == [text + "\n"]
+    with pytest.raises(Exception, match="under"):
+        asyncio.run(nxt.call_tool("swarm", {"action": "lessons", "text": "x" * (lessons.LIMIT + 1)}))
+    assert lessons.read().strip() == "- merged into one lesson"

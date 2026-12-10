@@ -169,6 +169,7 @@ OpenSwarm 是一个早期的第一版实现。协作规则还是初稿，目前�
 | 🔄 **切换模型** | 额度用完时，用 `swarm{action:"model"}` 把工作者切换到其他模型，对话保持不变 |
 | 🧪 **工作者自己检查自己的工作** | 默认情况下，每个工作者都能在命令行工具的沙箱里运行命令（编译、测试、生成图片），也能上网搜索，不需要有人逐步批准 |
 | ⏱️ **能跑长任务，也不会卡死** | 一轮只会因为“什么都没做”被停止：一段时间内既没有输出也没有占用 CPU。每个工作者的限制由协调者设置 |
+| 🧠 **从每个 swarm 中学习** | swarm 结束或你纠正它时，协调者会记下带队的经验，下一个 swarm 开始前先读。你可以在看板上查看和修改这些经验 |
 | 📺 **实时查看** | `openswarm board`（网页）和 `openswarm watch`（终端）。在网页里点击一个工作者，可以逐步查看它这一轮的工作：读取和修改了哪些文件、运行了什么命令、发了什么消息，以及它的工作速度。支持明暗两种外观和中英文 |
 | 📁 **全部是普通文件** | `~/.openswarm` 下的 `board.jsonl` 和 `state.json`，方便搜索、对比、备份和恢复 |
 
@@ -207,7 +208,7 @@ OpenSwarm 是一个早期的第一版实现。协作规则还是初稿，目前�
 
 | 工具 | 作用 |
 |---|---|
-| `swarm` | `add` 添加工作者（第一次 `add` 用 `title` 给 swarm 命名；每个工作者可选 `backend`、`model`、`tasks`/`n`、`fork`、`workspace`、`channels`），`status`，`kill`，`model`，`models`，`title`，`channel`（`create`/`subscribe`/`unsubscribe`/`list`/`archive`），`list`/`resume` 找回以前的 swarm，`guide` |
+| `swarm` | `add` 添加工作者（第一次 `add` 用 `title` 给 swarm 命名；每个工作者可选 `backend`、`model`、`tasks`/`n`、`fork`、`workspace`、`channels`），`status`，`kill`，`model`，`models`，`title`，`channel`（`create`/`subscribe`/`unsubscribe`/`list`/`archive`），`list`/`resume` 找回以前的 swarm，`guide`，`lessons`（查看或改写协调者的经验） |
 | `post_message` | 在消息板或某个 `channel` 上发消息。`@name`、`@all`、`@#channel` 决定唤醒谁，`fyi @name` 只让对方知情 |
 | `read_board` | 默认读取未读消息；也可以按 `since` 编号、指定 `seqs`、某个 `channel`（或 `"*"`）读取，或用 `status:true` 查看所有成员的状态和读写位置 |
 | `swarm_wait` | **协调者：** 阻塞等待，直到出现与它有关的消息、swarm 空闲或超时。**工作者：** 进入等待状态，在被 @ 之前不消耗任何资源 |
@@ -285,7 +286,7 @@ OpenSwarm 刻意保持精简：约 2000 行 Python 和一个 HTML 页面，不�
 | `OPENSWARM_CLAUDE_BIN` | 能找到的最新版 Claude Code（PATH 上的 `claude`，或 Claude 桌面应用自带的版本） | 运行 Claude 工作者的 Claude Code 程序 |
 | `OPENSWARM_AGY_TOOLS` | | 给 Antigravity 工作者的其他 agy 权限规则，用逗号分隔；`tests` 是测试命令预设。主要在不允许 `run` 时使用，例如 `tests,command(python3)` |
 | `OPENSWARM_CODEX_BIN` | 能找到的最新版 Codex（PATH 上的 `codex`，或 ChatGPT、Codex 桌面应用自带的版本） | 运行 Codex 工作者的 Codex 程序 |
-| `OPENSWARM_HOME` | `~/.openswarm` | swarm 数据的保存位置 |
+| `OPENSWARM_HOME` | `~/.openswarm` | swarm 数据和协调者经验（`lessons.md`）的保存位置 |
 
 其中三项回合限制（`STALL`、`STALL_GRACE`、`MAX_TURN`）只是初始值：协调者可以随时为任何工作者修改（`add` 时传 `limits`，或用 `swarm{action:"limits"}`，对正在运行的这一轮也立即生效），即使一开始设得不合适，也不需要用户来改。
 

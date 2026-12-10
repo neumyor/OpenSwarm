@@ -108,6 +108,16 @@ suggestion: every worker is a full agent and costs as much as one.
   only what crosses areas. `@#channel` calls everyone in a channel.
 - When the job is done, post `[done] <summary>` without any @mention, report to
   the user, and kill the remaining workers.
+
+## Learn from each swarm
+The first `add` shows your lessons from earlier swarms. They are your own notes
+on running a swarm, not rules: weigh them, and what the user says now comes
+first. When a swarm ends, or the user corrects you, update them with
+`swarm{action:"lessons", text}`, which replaces the whole list. Keep them few
+and general (how you split, briefed, judged; what a harness or model did well
+or badly), each with the date and the swarm it came from. Merge repeats and
+drop lessons that later proved wrong. Facts about one project belong in that
+project's own notes.
 """
 
 WORKER_RULES = """\

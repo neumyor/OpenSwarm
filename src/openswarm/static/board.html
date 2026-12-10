@@ -125,6 +125,10 @@ pre { display: block; margin: 6px 0; padding: 10px 12px; background: var(--card-
 .swarm-item .t { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .swarm-item .s { margin-top: 1px; font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; }
 .side-empty { padding: 8px 12px; color: var(--faint); font-size: 13px; }
+.lessons-btn { margin: 0 10px 10px; display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 0; border-radius: 10px; background: none; cursor: pointer; text-align: left; font-size: 14px; font-weight: 600; }
+.lessons-btn:hover { background: var(--hover); }
+.lessons-btn .ico { flex: none; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: var(--accent); background: var(--accent-soft); }
+.lessons-btn .n { margin-left: auto; font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .settings { border-top: 1px solid var(--line); padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 10px; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--muted); }
 .seg { display: inline-flex; background: var(--hover); border-radius: 9px; padding: 2px; }
@@ -327,6 +331,20 @@ details.brief { margin-top: 12px; font-size: 13.5px; }
 details.brief summary { cursor: pointer; color: var(--link); list-style: none; }
 details.brief summary::-webkit-details-marker { display: none; }
 .sec-title { margin: 22px 0 10px; font-size: 15px; font-weight: 650; }
+.ls-ico { flex: none; width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; color: var(--accent); background: var(--accent-soft); }
+.ls-sub { margin-top: 1px; font-size: 13px; color: var(--muted); }
+.ls-text { font-size: 14.5px; line-height: 1.65; }
+.ls-empty { text-align: center; color: var(--muted); padding: 48px 12px; font-size: 14px; }
+.ls-empty b { display: block; margin-bottom: 6px; color: var(--text); font-size: 16px; }
+.ls-edit { width: 100%; min-height: 360px; height: calc(100% - 8px); resize: none; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--card-2); color: var(--text); font: 13.5px/1.6 var(--mono); }
+.ls-edit:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.ls-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 18px 16px 22px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+.ls-foot .msg { flex: 1; min-width: 0; }
+.ls-foot .msg.err { color: var(--red-text); }
+.btn { border: 0; border-radius: 9px; padding: 6px 14px; font-size: 13.5px; font-weight: 600; cursor: pointer; background: var(--hover); color: var(--text); }
+.btn:hover { filter: brightness(.97); }
+.btn.primary { background: var(--accent); color: #fff; }
+.btn:disabled { opacity: .5; cursor: default; }
 .speed { margin-top: 16px; padding: 14px 16px 13px; border-radius: 14px; background: var(--card-2); font-variant-numeric: tabular-nums; }
 .speed-top { display: flex; align-items: center; gap: 12px; }
 .gauge { flex: none; width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; color: var(--accent); background: var(--accent-soft); }
@@ -429,6 +447,10 @@ details.brief summary::-webkit-details-marker { display: none; }
   </div>
   <div class="side-label" data-i="swarms"></div>
   <nav class="swarm-list" id="list"></nav>
+  <button class="lessons-btn" id="lessons-btn">
+    <span class="ico"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8a4.4 4.4 0 0 0-2.6 7.95c.5.37.8.9.8 1.5v.45h3.6v-.45c0-.6.3-1.13.8-1.5A4.4 4.4 0 0 0 8 1.8z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M6.3 13.6h3.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></span>
+    <span data-i="lessons"></span><span class="n" id="lessons-n"></span>
+  </button>
   <div class="settings">
     <div class="setting">
       <span data-i="appearance"></span>
@@ -493,6 +515,23 @@ details.brief summary::-webkit-details-marker { display: none; }
   </div>
 </aside>
 
+<div class="sheet-scrim" id="ls-scrim" hidden></div>
+<aside class="sheet" id="ls-sheet" role="dialog" aria-modal="true" hidden>
+  <header class="sheet-head">
+    <div class="sheet-who">
+      <span class="ls-ico"><svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8a4.4 4.4 0 0 0-2.6 7.95c.5.37.8.9.8 1.5v.45h3.6v-.45c0-.6.3-1.13.8-1.5A4.4 4.4 0 0 0 8 1.8z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M6.3 13.6h3.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></span>
+      <div><div class="sheet-name" data-i="lessonsTitle"></div><div class="ls-sub" data-i="lessonsSub"></div></div>
+    </div>
+    <button class="close" id="ls-close" data-i-title="close"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+  </header>
+  <div class="sheet-body" id="ls-body"></div>
+  <footer class="ls-foot">
+    <span class="msg" id="ls-msg"></span>
+    <button class="btn" id="ls-cancel" data-i="cancel" hidden></button>
+    <button class="btn primary" id="ls-save"></button>
+  </footer>
+</aside>
+
 <script>
 (() => {
   "use strict";
@@ -506,6 +545,10 @@ details.brief summary::-webkit-details-marker { display: none; }
   const I18N = {
     en: {
       swarms: "Swarms", appearance: "Appearance", language: "Language", auto: "Match system", light: "Light", dark: "Dark",
+      lessons: "Lessons", lessonsTitle: "Coordinator's lessons", lessonsSub: "Learned in earlier swarms, read at the start of each new one",
+      lessonsEmpty: "No lessons yet", lessonsEmptyBody: "The coordinator writes them when a swarm ends or when you correct it. You can also write them here.",
+      edit: "Edit", save: "Save", cancel: "Cancel", saved: "Saved. Earlier versions are kept.", chars: (n, m) => `${n} / ${m} characters`,
+      readOnly: "Edit them on the computer that runs the board.",
       team: "Team", channels: "Channels", offline: "Reconnecting…",
       working: (n) => `${n} working`, waiting: "Waiting", ended: "Ended",
       started: (d) => `Started ${d}`, messages: (n) => `${n} message${n === 1 ? "" : "s"}`, members: (n) => `${n} member${n === 1 ? "" : "s"}`,
@@ -538,6 +581,10 @@ details.brief summary::-webkit-details-marker { display: none; }
     },
     zh: {
       swarms: "所有 Swarm", appearance: "外观", language: "语言", auto: "跟随系统", light: "浅色", dark: "深色",
+      lessons: "经验", lessonsTitle: "协调者的经验", lessonsSub: "从以往的 swarm 中总结，每次开新 swarm 时先读",
+      lessonsEmpty: "还没有经验", lessonsEmptyBody: "swarm 结束或你纠正 coordinator 时，它会记下来。你也可以在这里直接写。",
+      edit: "编辑", save: "保存", cancel: "取消", saved: "已保存，之前的版本会保留。", chars: (n, m) => `${n} / ${m} 字符`,
+      readOnly: "只能在运行看板的这台电脑上编辑。",
       team: "团队", channels: "频道", offline: "正在重新连接…",
       working: (n) => `${n} 位正在工作`, waiting: "等待中", ended: "已结束",
       started: (d) => `开始于 ${d}`, messages: (n) => `${n} 条消息`, members: (n) => `${n} 位成员`,
@@ -988,6 +1035,7 @@ details.brief summary::-webkit-details-marker { display: none; }
   // Re-render everything already loaded (after a language switch).
   function rerender() {
     setLive(S.live);
+    if (LS.open) { if (LS.editing) $("ls-save").textContent = t("save"); else renderLessons(); }
     renderList();
     if (!S.id) { if (S.listed) showEmpty(); return; }
     if (S.missing) { S.missing = false; showMissing(S.id); return; }
@@ -1322,6 +1370,75 @@ details.brief summary::-webkit-details-marker { display: none; }
     }).join("");
   }
 
+  // ---- lessons -------------------------------------------------------------
+  const LS = { text: "", limit: 8000, editable: false, editing: false, open: false };
+  const lessonCount = (text) => text.split("\n").filter((l) => /^\s*([-*]|\d+[.)])\s+\S/.test(l)).length;
+  async function loadLessons() {
+    try {
+      const d = await getJSON("/api/lessons");
+      LS.text = d.text || ""; LS.limit = d.limit || LS.limit; LS.editable = !!d.editable;
+    } catch (_) { return; }
+    const n = lessonCount(LS.text);
+    $("lessons-n").textContent = n ? String(n) : "";
+    if (LS.open && !LS.editing) renderLessons();
+  }
+  function renderLessons() {
+    const body = $("ls-body"), msg = $("ls-msg");
+    $("ls-cancel").hidden = !LS.editing;
+    $("ls-save").textContent = t(LS.editing ? "save" : "edit");
+    $("ls-save").disabled = !LS.editable;
+    if (LS.editing) {
+      body.innerHTML = `<textarea class="ls-edit" id="ls-input" spellcheck="false"></textarea>`;
+      const box = $("ls-input");
+      box.value = LS.text;
+      const count = () => { msg.className = "msg" + (box.value.length > LS.limit ? " err" : ""); msg.textContent = t("chars", box.value.length, LS.limit); };
+      box.addEventListener("input", count);
+      count();
+      box.focus();
+      return;
+    }
+    body.innerHTML = LS.text
+      ? `<div class="body ls-text">${renderText(LS.text)}</div>`
+      : `<div class="ls-empty"><b>${esc(t("lessonsEmpty"))}</b>${esc(t("lessonsEmptyBody"))}</div>`;
+    if (!LS.editable) { msg.className = "msg"; msg.textContent = t("readOnly"); }
+  }
+  function openLessons() {
+    LS.open = true; LS.editing = false;
+    $("ls-msg").textContent = "";
+    $("ls-sheet").hidden = false; $("ls-scrim").hidden = false;
+    requestAnimationFrame(() => $("ls-sheet").classList.add("in"));
+    renderLessons();
+    loadLessons();
+  }
+  function closeLessons() {
+    LS.open = false; LS.editing = false;
+    $("ls-sheet").classList.remove("in");
+    $("ls-sheet").hidden = true; $("ls-scrim").hidden = true;
+  }
+  async function saveLessons() {
+    const msg = $("ls-msg");
+    try {
+      const r = await fetch("/api/lessons", { method: "POST", cache: "no-store",
+        headers: { "Content-Type": "application/json", "X-OpenSwarm": "1" },
+        body: JSON.stringify({ text: $("ls-input").value }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+      LS.text = d.text || ""; LS.editing = false;
+      $("lessons-n").textContent = lessonCount(LS.text) ? String(lessonCount(LS.text)) : "";
+      renderLessons();
+      msg.className = "msg"; msg.textContent = t("saved");
+    } catch (e) { msg.className = "msg err"; msg.textContent = e.message; }
+  }
+  $("lessons-btn").addEventListener("click", () => { document.body.classList.remove("menu"); openLessons(); });
+  $("ls-close").addEventListener("click", closeLessons);
+  $("ls-scrim").addEventListener("click", closeLessons);
+  $("ls-cancel").addEventListener("click", () => { LS.editing = false; $("ls-msg").textContent = ""; renderLessons(); });
+  $("ls-save").addEventListener("click", () => {
+    if (!LS.editable) return;
+    if (LS.editing) saveLessons(); else { LS.editing = true; renderLessons(); }
+  });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && LS.open && !LS.editing) closeLessons(); });
+
   // ---- wiring --------------------------------------------------------------
   $("menu").addEventListener("click", () => document.body.classList.add("menu"));
   $("scrim").addEventListener("click", () => document.body.classList.remove("menu"));
@@ -1333,7 +1450,9 @@ details.brief summary::-webkit-details-marker { display: none; }
   applyTheme();
   setLang(lang(), false);
   loadSwarms();
+  loadLessons();
   setInterval(loadSwarms, LIST_MS);
+  setInterval(loadLessons, LIST_MS);
   setInterval(() => { if (S.swarms.length) renderList(); }, 60000);   // keep "Today" labels fresh
 })();
 </script>
