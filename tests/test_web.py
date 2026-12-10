@@ -57,7 +57,7 @@ def test_swarm_api(board, tmp_path):
         }
     swarm.post("coordinator", "@parser please parse; see #1 and cc @all")
     swarm.post("parser", "@coordinator [done] parsed")
-    swarm.post("openswarm", "@coordinator [error] parser crashed")
+    swarm.post("openswarm", "@coordinator [error] parser crashed. fyi @parser")
 
     status, _, body = fetch(board + "/api/swarms")
     assert status == 200
@@ -76,6 +76,7 @@ def test_swarm_api(board, tmp_path):
     assert data["messages"][0]["mentions"] == ["all", "parser"]
     assert data["messages"][1]["mentions"] == ["coordinator"]
     assert {"seq", "agent", "text", "time", "mentions"} <= set(data["messages"][2])
+    assert data["messages"][2]["fyi"] == ["parser"] and "fyi" not in data["messages"][1]
 
     status, _, body = fetch(f"{board}/api/swarm/{swarm.id}?since=2")
     assert status == 200 and [m["seq"] for m in json.loads(body)["messages"]] == [3]

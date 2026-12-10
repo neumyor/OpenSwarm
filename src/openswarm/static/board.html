@@ -201,6 +201,7 @@ h1 { margin: 0; font-size: 26px; line-height: 1.25; font-weight: 700; letter-spa
 .who { font-weight: 650; font-size: 14.5px; }
 .to { color: var(--muted); font-size: 13.5px; }
 .to .at { margin-left: 4px; }
+.to.fyi .at { font-weight: 500; opacity: .75; }
 .chan { font-size: 12px; font-weight: 500; color: var(--muted); background: var(--card-2); border-radius: 6px; padding: 0 7px; }
 .status { font-size: 12px; font-weight: 600; border-radius: 6px; padding: 0 7px; }
 .status.ok { color: var(--green-text); background: var(--green-soft); }
@@ -520,7 +521,7 @@ details.brief summary::-webkit-details-marker { display: none; }
       watching: (p) => `Watching ${p}`, notFound: "Swarm not found", notFoundBody: "Pick another one from the list.",
       noPosts: "No messages yet", noPostsBody: "The team will start talking here soon.", idle: "Idle",
       progress: "Progress", close: "Close", speed: "Output speed", runTime: "Run time", inTok: "Input tokens",
-      outTok: "Output tokens", speedSoon: "Shown once a turn ends", speedTip: "Counts only the time it spends running; waiting does not count.", defaultModel: "Tool default", thinking: "Thinking",
+      outTok: "Output tokens", speedSoon: "Shown once a turn ends", speedTip: "Counts only the time it spends running; waiting does not count.", fyiTip: "Only informed: not woken, sees this post when it next reads the board", defaultModel: "Tool default", thinking: "Thinking",
       verbs: { read: "Read", edit: "Edit", write: "Write", run: "Run", search: "Search", web: "Browse", post: "Post",
                board: "Read the board", wait: "Wait for messages", team: "Manage the team", plan: "Update the plan",
                agent: "Start a subtask", tool: "Use" },
@@ -552,7 +553,7 @@ details.brief summary::-webkit-details-marker { display: none; }
       watching: (p) => `正在查看 ${p}`, notFound: "找不到这个 Swarm", notFoundBody: "请从左侧列表中选择另一个。",
       noPosts: "还没有消息", noPostsBody: "团队成员很快会在这里开始交流。", idle: "空闲",
       progress: "工作进度", close: "关闭", speed: "输出速度", runTime: "运行时长", inTok: "输入 token",
-      outTok: "输出 token", speedSoon: "第一轮结束后显示", speedTip: "只计算运行中的时间，等待不计入。", defaultModel: "工具默认", thinking: "思考",
+      outTok: "输出 token", speedSoon: "第一轮结束后显示", speedTip: "只计算运行中的时间，等待不计入。", fyiTip: "仅知情：不唤醒，下次读公告板时会看到这条", defaultModel: "工具默认", thinking: "思考",
       verbs: { read: "读取", edit: "修改", write: "写入", run: "运行", search: "查找", web: "查阅网页", post: "发消息",
                board: "查看消息板", wait: "等待新消息", team: "管理团队", plan: "更新计划", agent: "派出子任务", tool: "使用" },
       items: (n) => `${n} 项`, turnN: (n) => `第 ${n} 轮`,
@@ -921,13 +922,15 @@ details.brief summary::-webkit-details-marker { display: none; }
     el.className = "post" + (status && status[0] === "err" ? " err" : "");
     el.id = "post-" + m.seq;
     const to = (m.mentions || []).filter((n) => n !== m.agent).map(mention).join("");
+    const fyi = (m.fyi || []).filter((n) => n !== m.agent).map(mention).join("");
     const chan = m.channel && m.channel !== "main" ? `<span class="chan">#${esc(m.channel)}</span>` : "";
     el.innerHTML =
       avatar(m.agent) +
       `<div class="post-main">` +
         `<header class="meta">` +
           `<span class="who">${esc(displayName(m.agent))}</span>` +
-          (to ? `<span class="to">→${to}</span>` : "") + chan +
+          (to ? `<span class="to">→${to}</span>` : "") +
+          (fyi ? `<span class="to fyi" title="${esc(t("fyiTip"))}">fyi${fyi}</span>` : "") + chan +
           (status ? `<span class="status ${status[0]}">${esc(status[1])}</span>` : "") +
           `<span class="when"${d ? ` title="${esc(d.toLocaleString(locale()))}"` : ""}>${d ? clock(d) : ""}<a href="#" data-seq="${m.seq}">#${m.seq}</a></span>` +
         `</header>` +

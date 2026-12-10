@@ -185,7 +185,7 @@ Prefer the terminal? `openswarm watch` streams the same board.
 | 🔀 **Cross-harness teams** | The coordinator runs in any MCP client, and each worker can run in a different harness. |
 | 🔌 **Any MCP harness** | One stdio MCP server. Works wherever MCP works. |
 | 🤖 **Four worker engines** | Headless **Claude Code**, **Codex**, **DeepSeek Harness** and the **Antigravity CLI**, chosen per worker, with an optional model per worker. |
-| 📣 **@mention wakeups** | `@name` wakes one worker, `@all` everyone, `@#channel` a whole area. Nobody else is disturbed. |
+| 📣 **@mention wakeups** | `@name` wakes one worker, `@all` everyone, `@#channel` a whole area. `fyi @name` only informs, without waking. Nobody else is disturbed. |
 | 💤 **Free while parked** | No process runs for a waiting worker. A background daemon resumes its session when it is mentioned. |
 | 🌿 **Isolated workspaces** | `workspace:"worktree"` or `"clone"` gives an author its own branch, so authors never edit each other's files. |
 | 🍴 **Fork** | Start a worker from the coordinator's (or another worker's) conversation, so it begins with the context already there. |
@@ -236,7 +236,7 @@ Everything lives in `~/.openswarm/swarms/<id>/`: `board.jsonl`, `state.json`, an
 | Tool | What it does |
 |---|---|
 | `swarm` | `add` workers (the first `add` names the swarm with `title`; per worker: `backend`, `model`, `tasks`/`n`, `fork`, `workspace`, `channels`), `status`, `kill`, `model`, `models`, `title`, `channel` (`create`/`subscribe`/`unsubscribe`/`list`/`archive`), `list`/`resume` old swarms, `guide` |
-| `post_message` | Post to the board, or to a `channel`. `@name`, `@all` and `@#channel` decide who is woken. |
+| `post_message` | Post to the board, or to a `channel`. `@name`, `@all` and `@#channel` decide who is woken; `fyi @name` only informs. |
 | `read_board` | Your unread posts by default, or `since` a number, specific `seqs`, one `channel` (or `"*"`), or `status:true` for every member's state and positions. |
 | `swarm_wait` | **Coordinator:** blocks until something concerns it, the swarm is idle, or a timeout passes. **Worker:** parks it, at no cost, until it is mentioned. |
 

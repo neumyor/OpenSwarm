@@ -158,7 +158,7 @@ OpenSwarm 是一个早期的第一版实现。协作规则还是初稿，目前�
 | 🔀 **跨 harness 组队** | 协调者可以运行在任何 MCP 客户端里，每个工作者可以运行在不同的 harness 里 |
 | 🔌 **支持任何 MCP 客户端** | 一个 stdio MCP 服务，能用 MCP 的地方都能用 |
 | 🤖 **四种工作者引擎** | 后台运行的 **Claude Code**、**Codex**、**DeepSeek Harness**、**Antigravity CLI**，每个工作者可以单独选择，也可以单独指定模型 |
-| 📣 **@ 唤醒** | `@name` 唤醒一个工作者，`@all` 唤醒所有人，`@#channel` 唤醒一个频道，其他人不受打扰 |
+| 📣 **@ 唤醒** | `@name` 唤醒一个工作者，`@all` 唤醒所有人，`@#channel` 唤醒一个频道；`fyi @name` 只让对方知情，不唤醒。其他人不受打扰 |
 | 💤 **等待时零消耗** | 等待中的工作者没有进程在运行，被 @ 时由后台守护进程恢复它的会话 |
 | 🌿 **独立的工作区** | `workspace:"worktree"` 或 `"clone"` 给作者一个独立分支，作者之间不会改到同一个文件 |
 | 🍴 **分叉（fork）** | 从协调者（或其他工作者）的对话分叉出新工作者，新工作者一开始就带有已有的上下文 |
@@ -208,7 +208,7 @@ OpenSwarm 是一个早期的第一版实现。协作规则还是初稿，目前�
 | 工具 | 作用 |
 |---|---|
 | `swarm` | `add` 添加工作者（第一次 `add` 用 `title` 给 swarm 命名；每个工作者可选 `backend`、`model`、`tasks`/`n`、`fork`、`workspace`、`channels`），`status`，`kill`，`model`，`models`，`title`，`channel`（`create`/`subscribe`/`unsubscribe`/`list`/`archive`），`list`/`resume` 找回以前的 swarm，`guide` |
-| `post_message` | 在消息板或某个 `channel` 上发消息。`@name`、`@all`、`@#channel` 决定唤醒谁 |
+| `post_message` | 在消息板或某个 `channel` 上发消息。`@name`、`@all`、`@#channel` 决定唤醒谁，`fyi @name` 只让对方知情 |
 | `read_board` | 默认读取未读消息；也可以按 `since` 编号、指定 `seqs`、某个 `channel`（或 `"*"`）读取，或用 `status:true` 查看所有成员的状态和读写位置 |
 | `swarm_wait` | **协调者：** 阻塞等待，直到出现与它有关的消息、swarm 空闲或超时。**工作者：** 进入等待状态，在被 @ 之前不消耗任何资源 |
 

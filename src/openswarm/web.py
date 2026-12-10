@@ -65,7 +65,11 @@ def swarm_payload(swarm_id: str, since: int = 0) -> dict[str, Any]:
                 member["activity"] = activity
     messages = swarm.messages(since)
     for msg in messages:
-        msg["mentions"] = sorted(mentions(str(msg.get("text", ""))))
+        text = str(msg.get("text", ""))
+        msg["mentions"] = sorted(mentions(text))
+        fyi = mentions(text, fyi=True) - mentions(text)
+        if fyi:
+            msg["fyi"] = sorted(fyi)
     return {"state": state, "messages": messages, "harnesses": labels()}
 
 

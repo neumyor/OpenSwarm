@@ -26,6 +26,24 @@ def test_mentions_and_addressing():
     assert not addressed_to("parser", "see parser output")
 
 
+def test_fyi_mentions_inform_without_waking():
+    text = "@w-exp split the long sentences in #23. FYI: @coordinator, @style、@tester / @#ops"
+    assert mentions(text) == {"w-exp"}
+    assert mentions(text, fyi=True) == {"coordinator", "style", "tester"}
+    assert not addressed_to("style", text) and addressed_to("style", text, fyi=True)
+    assert not addressed_to("tester-2", text) and addressed_to("tester-2", text, fyi=True)
+    assert addressed_to("lexer", text, ["ops"], fyi=True) and not addressed_to("lexer", text, ["ops"])
+    # only the mentions right after "fyi" inform; a later one, or one also called to act, wakes
+    assert mentions("fyi @a, then @b please check") == {"b"}
+    assert addressed_to("a", "fyi @a. @a also fix it")
+    assert mentions("prefyi @x") == {"x"} and mentions("fyi me @x") == {"x"}
+
+    member = {"wake_mode": "mentions", "wait_since": 0, "last_read_seq": 0, "last_woken_seq": 0}
+    board = [{"seq": 1, "agent": "coordinator", "text": "@other go. fyi @w"}]
+    assert wake_trigger("w", member, board) is None
+    assert wake_trigger("w", member, board + [{"seq": 2, "agent": "other", "text": "@w your turn"}]) == 2
+
+
 def test_board_append_and_read(tmp_path):
     swarm = Swarm.create("Demo task", cwd=str(tmp_path))
     assert swarm.post("coordinator", "hello") == 1

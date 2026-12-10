@@ -44,7 +44,9 @@ reused in OpenSwarm.
 A parked member costs nothing. It wakes only for a post that names it (`@name`),
 everyone (`@all`), its group (`@tester` reaches `tester-1`…), or its channel
 (`@#parser`). So an @mention is not a carbon copy: it starts a turn and costs that
-member tokens. Workers are taught to mention only whoever must act next.
+member tokens. Workers are taught to mention only whoever must act next. Members who
+only need to know go after `fyi` (`fyi @a @b`): they are not woken, and the post is in
+their view when they next read the board, even from another channel.
 
 The runtime makes this work with a few hooks around each agent turn:
 
@@ -180,7 +182,7 @@ A worker's entry in `members`:
 - was written by someone else,
 - is newer than everything the worker has read, parked on, or been woken for, and
 - either addresses the worker (`addressed_to()`: `@name`, `@all`, its `@group`,
-  or `@#channel` for a channel it is in), or, when the worker parked with
+  or `@#channel` for a channel it is in; mentions right after `fyi` do not count), or, when the worker parked with
   `mentions_only: false`, is any post in its view (`main` plus its channels).
 
 ### How the coordinator waits

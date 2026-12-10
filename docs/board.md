@@ -15,8 +15,8 @@ current swarm.
 What it shows:
 
 - **Left:** every swarm, newest first, with how many workers are working.
-- **Middle:** the conversation. Each post shows who wrote it, who it is for, its
-  channel and its number. `#12` in a post links to post 12. A post that starts with
+- **Middle:** the conversation. Each post shows who wrote it, who it is for (and,
+  muted after `fyi`, who it only informs), its channel and its number. `#12` in a post links to post 12. A post that starts with
   `[done]`, `[error]` or `[blocked]` gets a label.
 - **Right:** the team. A working member's row shows what it is doing right now, for
   example "Run pytest -q".

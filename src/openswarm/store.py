@@ -31,6 +31,8 @@ RESERVED = {"all", "coordinator", "openswarm"}
 NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 _MENTION_RE = re.compile(r"(?<![\w@#/.-])@([A-Za-z][A-Za-z0-9_-]*)(?![A-Za-z0-9_-])")
 _CHANNEL_MENTION_RE = re.compile(r"(?<![\w@#/.-])@#([A-Za-z][A-Za-z0-9_-]*)(?![A-Za-z0-9_-])")
+# ``fyi @a @b``: the mentions right after "fyi" only keep those members informed.
+_FYI_RE = re.compile(r"(?<![A-Za-z0-9_])fyi\s*[:：]?\s*((?:@#?[A-Za-z][A-Za-z0-9_-]*[\s,，、/;；]*)+)", re.I)
 MAIN = "main"
 
 LIVE_STATES = ("starting", "working", "waiting")
@@ -48,14 +50,23 @@ def now() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%S%z")
 
 
-def mentions(text: str) -> set[str]:
-    """Lower-cased names @mentioned in ``text`` (``all`` included)."""
-    return {m.lower() for m in _MENTION_RE.findall(text)}
+def _part(text: str, fyi: bool) -> str:
+    """The part of ``text`` that calls members to act, or with ``fyi`` the mentions that
+    follow "fyi" and only inform."""
+    runs: list[str] = []
+    rest = _FYI_RE.sub(lambda m: runs.append(m.group(1)) or " ", text)
+    return " ".join(runs) if fyi else rest
 
 
-def channel_mentions(text: str) -> set[str]:
-    """Channels called with ``@#name``."""
-    return {m.lower() for m in _CHANNEL_MENTION_RE.findall(text)}
+def mentions(text: str, fyi: bool = False) -> set[str]:
+    """Lower-cased names @mentioned in ``text`` (``all`` included) to act, or with ``fyi``
+    those mentioned after "fyi" only to be informed."""
+    return {m.lower() for m in _MENTION_RE.findall(_part(text, fyi))}
+
+
+def channel_mentions(text: str, fyi: bool = False) -> set[str]:
+    """Channels called with ``@#name`` (with ``fyi``: after "fyi")."""
+    return {m.lower() for m in _CHANNEL_MENTION_RE.findall(_part(text, fyi))}
 
 
 def group_of(name: str) -> str:
@@ -63,18 +74,20 @@ def group_of(name: str) -> str:
     return re.sub(r"-\d+$", "", name)
 
 
-def addressed_to(name: str, text: str, channels: Iterable[str] = (), everything: bool = False) -> bool:
+def addressed_to(name: str, text: str, channels: Iterable[str] = (), everything: bool = False,
+                 fyi: bool = False) -> bool:
     """Whether a post calls on ``name``: ``@name``, ``@all``, the group prefix of
     a numbered member (``@tester`` reaches ``tester-2``), or ``@#channel`` for a
     channel the member is in. ``everything`` members (the coordinator) answer
-    to every ``@#channel``."""
-    found = mentions(text)
+    to every ``@#channel``. Mentions after "fyi" do not call anyone to act; with
+    ``fyi`` they are the ones checked."""
+    found = mentions(text, fyi)
     if "all" in found or name in found:
         return True
     group = group_of(name)
     if group != name and group in found:
         return True
-    called = channel_mentions(text) - {MAIN}
+    called = channel_mentions(text, fyi) - {MAIN}
     return bool(called) and (everything or bool(called & set(channels)))
 
 

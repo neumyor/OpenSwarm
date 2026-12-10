@@ -102,6 +102,27 @@ def test_channels_view_and_wakeups(env, monkeypatch):
         asyncio.run(lexer.call_tool("post_message", {"text": "late", "channel": "parser"}))
 
 
+def test_fyi_post_informs_without_waking(env, monkeypatch):
+    coord = server_mod.build_server()
+    call(coord, "swarm", action="add", title="test swarm", name="docs", brief="Own the docs.")
+    swarm = Swarm.find(Swarm.list_all()[0]["id"])
+    call(coord, "swarm", action="channel", op="create", channel="parser", topic="lexer and parser")
+    call(coord, "swarm", action="add", name="lexer", brief="Own the lexer.", channels=["parser"])
+    call(coord, "swarm", action="add", name="ast", brief="Own the AST.", channels=["parser"])
+
+    lexer = as_worker(monkeypatch, swarm, "lexer")
+    out = call(lexer, "post_message", text="@ast the token names changed. fyi @docs @coordinator")
+    assert out["channel"] == "parser" and out["wakes"] == ["ast"] and out["fyi"] == ["coordinator", "docs"]
+    seq = out["seq"]
+    state = swarm.read_state()
+    assert wake_trigger("docs", state["members"]["docs"], swarm.messages(0)) != seq
+    docs = as_worker(monkeypatch, swarm, "docs")  # docs is not in #parser, yet sees the post
+    assert seq in [m["seq"] for m in call(docs, "read_board", since=0)["messages"]]
+
+    out = call(lexer, "post_message", text="done. fyi @nobody")
+    assert out["wakes"] == [] and "@nobody" in out["warning"]
+
+
 def test_park_clamps_since_and_refuses_with_pending(env, monkeypatch):
     coord = server_mod.build_server()
     out = call(coord, "swarm", action="add", title="test swarm", name="w", brief="x")

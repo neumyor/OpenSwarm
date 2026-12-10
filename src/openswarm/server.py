@@ -84,7 +84,8 @@ class Session:
 
     def in_view(self, state: dict[str, Any], msg: dict[str, Any]) -> bool:
         channels, everything = self.view(state)
-        return visible(msg, channels, everything) or addressed_to(self.member, msg["text"], channels, everything)
+        return (visible(msg, channels, everything) or addressed_to(self.member, msg["text"], channels, everything)
+                or addressed_to(self.member, msg["text"], channels, everything, fyi=True))
 
     def head_note(self, swarm: Swarm) -> dict[str, int]:
         state = swarm.read_state()
@@ -110,7 +111,9 @@ def build_server() -> FastMCP:
     def post_message(text: str, channel: str | None = None) -> str:
         """Post a message to the swarm's shared board. Start it with @name for each member who
         must act next (@coordinator, a worker, @all, or @#channel for everyone in a channel):
-        only those are woken. Cite earlier posts by number (#12) instead of repeating them.
+        only those are woken. Members who only need to know go after "fyi" (`fyi @a @b`): they
+        are not woken and see the post when they next read the board. Cite earlier posts by
+        number (#12) instead of repeating them.
         `channel`: where to post (default: your home channel, else main)."""
         swarm = session.require()
         if not text.strip():
@@ -128,11 +131,17 @@ def build_server() -> FastMCP:
         live = {n: m for n, m in state["members"].items() if m["state"] != "killed"}
         wakes = sorted(n for n, m in live.items() if n != session.member
                        and addressed_to(n, text, m.get("channels", []), m["role"] == "coordinator"))
-        unknown = sorted(n for n in mentions(text) if n != "all" and n not in live
+        fyi = sorted(n for n, m in live.items() if n != session.member and n not in wakes
+                     and addressed_to(n, text, m.get("channels", []), m["role"] == "coordinator", fyi=True))
+        named = mentions(text) | mentions(text, fyi=True)
+        unknown = sorted(n for n in named if n != "all" and n not in live
                          and not any(addressed_to(m, f"@{n}") for m in live))
-        unknown += sorted("#" + c for c in channel_mentions(text) if c not in state.get("channels", {}))
+        unknown += sorted("#" + c for c in channel_mentions(text) | channel_mentions(text, fyi=True)
+                          if c not in state.get("channels", {}))
         ensure_daemon(swarm)
         result: dict[str, Any] = {"status": "posted", "seq": seq, "channel": target, "wakes": wakes}
+        if fyi:
+            result["fyi"] = fyi
         if unknown:
             result["warning"] = f"nobody live matches {', '.join('@' + n for n in unknown)}"
         elif not wakes:
@@ -143,7 +152,8 @@ def build_server() -> FastMCP:
     def read_board(since: int | None = None, limit: int = READ_LIMIT, seqs: list[int] | None = None,
                    channel: str | None = None, status: bool = False) -> str:
         """Read posts from the board, oldest first. By default returns the posts in your view
-        (main, your channels, and anything that @mentions you) that you have not read yet.
+        (main, your channels, and anything that @mentions you, fyi included) that you have not
+        read yet.
         `since`: read everything after that post number (0 = from the start).
         `seqs`: fetch specific posts. `channel`: one channel's posts, or "*" for all channels.
         `status`: instead of posts, every member's state, wake mode and read/post positions."""

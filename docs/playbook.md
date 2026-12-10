@@ -118,8 +118,10 @@ own folders) and search and read the web (`OPENSWARM_WORKER_ALLOW=web,run`, see
   its turn without posting at all is listed there with what it said last. If it says it
   has no tools, mention it again rather than replacing it: the glitch is usually one
   model call, and a fresh worker hits it just as often.
-- **Mention only who must act next.** Every `@name` costs that worker a turn. Cite
-  posts by number (`@reviewer see #12`) instead of copying text around.
+- **Mention only who must act next.** Every `@name` costs that worker a turn; put those
+  who only need to know after `fyi` (`fyi @coordinator`). When a post only talks about a
+  member, write the name without `@`. Cite posts by number (`@reviewer see #12`) instead
+  of copying text around.
 - **Retry a failed worker by name.** In the paper survey, several turns failed at once
   (`[error]`, an old Claude Code that rejected the model). Waking everyone with `@all`
   to retry also woke the workers that had already finished. Fix the cause first (the
