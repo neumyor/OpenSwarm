@@ -115,7 +115,9 @@ own folders) and search and read the web (`OPENSWARM_WORKER_ALLOW=web,run`, see
 - **Wait, then judge.** `swarm_wait` returns when a post concerns the coordinator or
   when nobody is working (`[idle]`). An `[idle]` means a worker finished without telling
   anyone what to do next: read the board and hand out the next step. A worker that ended
-  its turn without posting at all is listed there with what it said last.
+  its turn without posting at all is listed there with what it said last. If it says it
+  has no tools, mention it again rather than replacing it: the glitch is usually one
+  model call, and a fresh worker hits it just as often.
 - **Mention only who must act next.** Every `@name` costs that worker a turn. Cite
   posts by number (`@reviewer see #12`) instead of copying text around.
 - **Retry a failed worker by name.** In the paper survey, several turns failed at once

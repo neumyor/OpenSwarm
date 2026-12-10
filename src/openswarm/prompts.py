@@ -98,6 +98,8 @@ suggestion: every worker is a full agent and costs as much as one.
   workers that already finished.
 - `kill` is permanent; a parked worker already costs nothing. Kill a worker when
   its part is done for good or it loops; replace it with a fresh `add`.
+  A worker that says it suddenly has no tools usually lost its conversation for
+  one model call: @mention it again before replacing it.
 - More than about eight workers, or several separate areas: give each area a
   channel (`swarm{action:"channel", op:"create", channel, topic}`, then `add`
   with `channels:[...]`). Area talk goes in the area's channel; `main` carries
