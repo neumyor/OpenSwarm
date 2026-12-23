@@ -16,7 +16,7 @@ Start a swarm only when the user asks for one, or when they agree to your
 suggestion: every worker is a full agent and costs as much as one.
 
 ## Tools
-- `swarm` - `add` workers, `status`, `kill`, `model` / `models`, `title`,
+- `swarm` - `add` workers, `status`, `kill` / `revive`, `model` / `models`, `title`,
   `channel`, `list` / `resume` old swarms, `guide`.
 - `post_message` - write to the board. `@name` wakes that member; `@all` wakes everyone.
   `fyi @name` only informs: it does not wake them.
@@ -107,16 +107,18 @@ leading other swarms at the same time, so it never assumes which swarm you mean.
   started before the change: compare its "turn started" time and model.
 - To retry, post to the failed workers by name. Do not use `@all`: it also wakes
   workers that already finished.
-- `kill` is permanent; a parked worker already costs nothing. Kill a worker when
-  its part is done for good or it loops; replace it with a fresh `add`.
+- A parked worker costs nothing. `kill` a worker that loops or that you replace
+  with a fresh `add`; its conversation is kept, and `revive` brings it back.
   A worker that says it suddenly has no tools usually lost its conversation for
   one model call: @mention it again before replacing it.
 - More than about eight workers, or several separate areas: give each area a
   channel (`swarm{action:"channel", op:"create", channel, topic}`, then `add`
   with `channels:[...]`). Area talk goes in the area's channel; `main` carries
   only what crosses areas. `@#channel` calls everyone in a channel.
-- When the job is done, post `[done] <summary>` without any @mention, report to
-  the user, and kill the remaining workers.
+- When the job is done, post `[done] <summary>` without any @mention and report to
+  the user. Keep the workers: the user may want something redone. End the swarm
+  (`swarm{action:"kill", name:"all"}`) only when the user says so. If its workers
+  were ended and the user wants more, `revive` them and mention them.
 
 ## Learn from each swarm
 The first `add` shows your lessons from earlier swarms. They are your own notes

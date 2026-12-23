@@ -214,6 +214,12 @@ def test_the_board_starts_swarms_and_manages_agents(board, tmp_path, monkeypatch
     assert post(url + "/kill", {}, h)[0] == 400
     members = json.loads(fetch(url)[2])["state"]["members"]
     assert members["helper"]["state"] == "killed" and "coordinator" not in members
+    assert post(url + "/revive", {"name": "chat"}, h)[0] == 404  # not ended
+    assert post(url + "/revive", {"name": "helper"}, h) == (200, {"revived": ["helper"], "fresh": ["helper"]})
+    assert post(url + "/end", {}, h)[1]["ended"] == ["chat", "helper"]
+    assert post(url + "/end", {}, h)[0] == 400  # nobody live
+    assert post(url + "/revive", {"name": "all"}, h)[1]["revived"] == ["chat", "helper"]
+    assert json.loads(fetch(url)[2])["state"]["members"]["chat"]["state"] == "waiting"
 
     assert post(f"{board}/api/swarm/{sid[:12]}/delete", {}, h)[0] == 404, "writes need the exact id"
     assert post(url + "/delete", {}, h)[0] == 200

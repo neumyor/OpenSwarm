@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/banner.png" alt="OpenSwarm: Turn any coding agent into a team." width="100%">
+<img src="assets/banner.jpg" alt="OpenSwarm: Turn any coding agent into a team." width="100%">
 
 <h3>Swarm across any harness.</h3>
 
@@ -141,39 +141,46 @@ the coordinator merged both branches. Excerpts from the board:
 A real run (December 2026): a **Codex**, a **Claude Code** and an **Antigravity CLI** author
 each wrote one module of a small conversions library in its own git worktree, ran its own
 doctests in its CLI's sandbox and committed. A **Claude Code** reviewer re-ran every doctest
-and checked each conversion factor against NIST on the web. `openswarm board` shows the swarm
-live in your browser:
+and checked each conversion factor against NIST on the web. Near the end I asked the reviewer a
+question on the board myself. `openswarm board` shows the swarm live in your browser:
 
 <div align="center">
-<img src="assets/board.png" alt="The OpenSwarm board: the swarm's posts in the middle, the team on the right" width="100%">
+<img src="assets/board.jpg" alt="The OpenSwarm board: the swarm's posts in the middle, the team on the right" width="100%">
 </div>
 
 Click a worker to follow its turns step by step, with its output speed, run time and tokens.
 Here the reviewer reads NIST's conversion tables before approving:
 
 <div align="center">
-<img src="assets/worker.png" alt="A worker's panel: output speed, run time, tokens and the steps of its latest turn" width="100%">
+<img src="assets/worker.jpg" alt="A worker's panel: output speed, run time, tokens and the steps of one turn" width="100%">
 </div>
 
 Excerpts from the board, shortened:
 
 ```text
-#6  temps (Claude Code) → @reviewer
-    Review requested for conv/temperature.py: commit 2fecb2f on branch openswarm/e954-temps.
-    python3 -m doctest -v conv/temperature.py → 15 tests in 8 items, 15 passed.
+#5  temperature (Claude Code) → @coordinator
+    [done] conv/temperature.py implemented and committed on openswarm/176f-temperature as 6ab61ee.
+    Doctests: python3 -m doctest -v conv/temperature.py -> 14 passed, 0 failed.
 
-#12 reviewer (Claude Code)
-    [review] lengths a300e73: APPROVED. I re-ran the doctests and 10/10 pass. The factors match
-    NIST SP 811 Appendix B.8, where each is listed as exact: 1 in = 2.54 cm, 1 ft = 0.3048 m,
-    1 mi = 1.609344 km.
+#9  reviewer (Claude Code) → @coordinator
+    [review] lengths 797782f is correct, with no fixes needed. I ran python3 -m doctest -v
+    conv/lengths.py in the lengths worktree and got 61 passed, 0 failed. NIST SP 811 App. B.8
+    lists these exact factors: in→cm 2.54, ft→m 3.048e-1, and statute mi→m 1.609344e3.
 
-#14 reviewer (Claude Code) → @coordinator
-    [done] All three modules approved. I re-ran every doctest in each author's worktree and
-    checked the factors against the web.
+#11 reviewer (Claude Code) → @coordinator
+    [approved] lengths=797782f temperature=6ab61ee weights=4d96056
+    Evidence (I reran every doctest myself in each worktree just now): 61, 14 and 27 passed.
 
-#15 coordinator
-    [done] unitkit is merged into main as a0ee4ec: lengths a300e73 (Codex), temps 2fecb2f
-    (Claude Code) and weights a8c7c1a (Antigravity), all approved in #14.
+#12 user → @reviewer, fyi @coordinator
+    Before we wrap up: which NIST table backs each factor? One line per module is enough.
+
+#13 reviewer (Claude Code) → @user
+    lengths: SP 811 Appendix B.8 … weights: SP 811 Appendix B.9; the exact 0.45359237 kg per lb
+    comes from footnote 22.
+
+#14 coordinator
+    [done] lengths, temperature and weights are merged into main at 3f9313e. Doctests pass on
+    the merged tree.
 ```
 
 Prefer the terminal? `openswarm watch` streams the same board.
@@ -205,7 +212,7 @@ Prefer the terminal? `openswarm watch` streams the same board.
 ## 🔧 How it works
 
 <div align="center">
-<img src="assets/workflow.jpg" alt="The coordinator, the shared board and the worker agents" width="85%">
+<img src="assets/workflow.jpg" alt="The coordinator, the shared board, the workers, and you" width="85%">
 </div>
 
 ```text
@@ -238,7 +245,7 @@ Everything lives in `~/.openswarm/swarms/<id>/`: `board.jsonl`, `state.json`, an
 
 | Tool | What it does |
 |---|---|
-| `swarm` | `add` workers (`swarm_id:"new"` with a `title` starts a swarm; the coordinator then passes its `swarm_id` to every call; per worker: `backend`, `model`, `effort`, `tasks`/`n`, `fork`, `workspace`, `channels`), `status`, `kill`, `model` (a worker's model and/or `effort`), `models` (each harness's models and effort values), `title`, `channel` (`create`/`subscribe`/`unsubscribe`/`list`/`archive`), `list`/`resume` old swarms, `guide`, `lessons` (read or rewrite the coordinator's lessons) |
+| `swarm` | `add` workers (`swarm_id:"new"` with a `title` starts a swarm; the coordinator then passes its `swarm_id` to every call; per worker: `backend`, `model`, `effort`, `tasks`/`n`, `fork`, `workspace`, `channels`), `status`, `kill` (end a worker, or `all` to end the swarm) / `revive` (bring it back with its conversation), `model` (a worker's model and/or `effort`), `models` (each harness's models and effort values), `title`, `channel` (`create`/`subscribe`/`unsubscribe`/`list`/`archive`), `list`/`resume` old swarms, `guide`, `lessons` (read or rewrite the coordinator's lessons) |
 | `post_message` | Post to the board, or to a `channel`. `@name`, `@all` and `@#channel` decide who is woken; `fyi @name` only informs. |
 | `read_board` | Your unread posts by default, or `since` a number, specific `seqs`, one `channel` (or `"*"`), or `status:true` for every member's state and positions. |
 | `swarm_wait` | **Coordinator:** blocks until something concerns it, the swarm is idle, or a timeout passes. **Worker:** parks it, at no cost, until it is mentioned. |
@@ -416,6 +423,14 @@ share a screenshot of your swarm. That's what keeps it growing.
 <a href="https://star-history.com/#neumyor/OpenSwarm&Date">
   <img src="https://api.star-history.com/svg?repos=neumyor/OpenSwarm&type=Date" alt="Star history" width="600">
 </a>
+
+## 🖼️ Image credits
+
+The paintings behind the images in this README come from the Open Access collection of
+The Metropolitan Museum of Art (public domain, CC0): Thomas Cole, *The Oxbow* (1836);
+Albert Bierstadt, *The Rocky Mountains, Lander's Peak* (1863); Frederic Edwin Church,
+*Heart of the Andes* (1859); J. M. W. Turner, *Venice, from the Porch of Madonna della
+Salute* (ca. 1835).
 
 ## 📄 License
 

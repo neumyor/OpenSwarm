@@ -223,8 +223,8 @@ def test_lessons_carry_from_one_swarm_to_the_next(env, monkeypatch):
     assert "lessons" not in call(coord, "swarm", action="add", name="v", brief="y")  # only when a swarm starts
 
     note = call(coord, "post_message", text="[done] all merged")
-    assert "swarm{action:'lessons'}" in note["lessons"]
-    assert "lessons" not in call(coord, "post_message", text="@w [done]? not yet")
+    assert "swarm{action:'lessons'}" in note["next"] and "only when the user says so" in note["next"]
+    assert "next" not in call(coord, "post_message", text="@w [done]? not yet")
 
     text = "- 2026-12-10 (first): brief goals, not steps."
     assert call(coord, "swarm", action="lessons", text=text)["status"] == "saved"
@@ -511,3 +511,41 @@ def test_a_new_swarm_is_created_only_when_its_first_worker_checks_out(env):
         asyncio.run(mcp.call_tool("swarm", {"action": "add", "swarm_id": "new", "title": "job", "name": "w",
                                             "brief": "b", "backend": "nope"}))
     assert Swarm.list_all() == []
+
+
+def test_end_and_revive_keep_the_conversation(env, monkeypatch):
+    coord = server_mod.build_server()
+    out = call(coord, "swarm", action="add", title="redo", name="author", brief="x")
+    call(coord, "swarm", action="add", name="reviewer", brief="y")
+    swarm = Swarm.find(out["swarm_id"])
+    with swarm.edit() as st:  # the author has a conversation, the reviewer never finished a turn
+        st["members"]["author"].update(state="waiting", session="s-1", session_ready=True)
+        st["members"]["reviewer"]["state"] = "waiting"
+
+    out = call(coord, "swarm", action="kill", name="all")
+    assert out["names"] == ["author", "reviewer"] and "revive" in out["note"]
+    state = swarm.read_state()
+    assert {state["members"][n]["state"] for n in ("author", "reviewer")} == {"killed"}
+    with pytest.raises(Exception, match="no worker is live"):
+        asyncio.run(coord.call_tool("swarm", {"action": "kill", "swarm_id": swarm.id, "name": "all"}))
+
+    posted = call(coord, "post_message", text="@author please redo the intro")
+    assert posted["wakes"] == [] and "revive it first" in posted["warning"]
+
+    out = call(coord, "swarm", action="revive", name="all")
+    assert out["names"] == ["author", "reviewer"] and "reviewer" in out["fresh"] and "author" not in out["fresh"]
+    state = swarm.read_state()
+    author = state["members"]["author"]
+    assert author["state"] == "waiting" and author["session"] == "s-1" and author["session_ready"]
+    # the post made while it was ended does not wake it; the next one does
+    assert wake_trigger("author", author, swarm.messages(0)) is None
+    seq = call(coord, "post_message", text="@author please redo the intro")["seq"]
+    assert wake_trigger("author", swarm.read_state()["members"]["author"], swarm.messages(0)) == seq
+    with pytest.raises(Exception, match="not ended"):
+        asyncio.run(coord.call_tool("swarm", {"action": "revive", "swarm_id": swarm.id, "name": "author"}))
+
+    # a worker manages only its own helpers, never "all"
+    worker = as_worker(monkeypatch, swarm, "author")
+    for action in ("kill", "revive"):
+        with pytest.raises(Exception, match="only the coordinator"):
+            asyncio.run(worker.call_tool("swarm", {"action": action, "name": "all"}))

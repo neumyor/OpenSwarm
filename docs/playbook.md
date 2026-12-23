@@ -156,6 +156,15 @@ Swarms survive restarts. Ask the coordinator to `swarm{action:"list"}` and
 `swarm{action:"resume", swarm_id}`, then go on passing that `swarm_id`. Workers whose turn was cut off continue where they
 stopped. A worker that was waiting stays waiting until someone mentions it.
 
+## Ending a swarm
+
+A coordinator reports when the job is done but keeps its workers, so you can still ask for
+changes: they continue their own conversations. End the swarm when you are satisfied, by
+telling the coordinator or by right-clicking the swarm on the board (**End swarm**,
+then click again to confirm). Ended workers keep their
+conversations; `swarm{action:"revive", name:"all"}` (or **Revive all**) brings them back
+for another round.
+
 ## Share what worked
 
 If a team shape or brief worked well for you, or failed in an instructive way, open an

@@ -166,13 +166,17 @@ def build_server() -> FastMCP:
             result["user"] = ("the user sees this only if they read the board; it wakes no one and may "
                               "never get an answer, so do not wait for one")
         if sent["unknown"]:
-            result["warning"] = f"nobody live matches {', '.join('@' + n for n in sent['unknown'])}"
+            ended = set(team.workers(swarm.read_state(), ended=True))
+            result["warning"] = "; ".join(
+                f"@{n} was ended: revive it first with swarm{{action:'revive', name:'{n}'}}" if n in ended
+                else f"nobody live matches @{n}" for n in sent["unknown"])
         elif not wakes and not sent["to_user"]:
             result["note"] = "nobody was @mentioned, so nobody is woken by this post"
         if not session.is_worker and not wakes and "[done]" in text:
-            result["lessons"] = ("Before you report to the user: if this swarm taught you something to do "
-                                 "differently next time, or the user corrected you, update your lessons with "
-                                 "swarm{action:'lessons'}.")
+            result["next"] = ("Report to the user and keep the workers: the user may want something redone, and "
+                              "parked workers cost nothing. End the swarm (swarm{action:'kill', name:'all'}) only "
+                              "when the user says so. If this swarm taught you something to do differently next "
+                              "time, or the user corrected you, update your lessons with swarm{action:'lessons'}.")
         return _json(result)
 
     def _read_board(swarm: Swarm, since: int | None, limit: int, seqs: list[int] | None,
@@ -340,7 +344,7 @@ def build_server() -> FastMCP:
     # ---- swarm management --------------------------------------------------
 
     @mcp.tool()
-    def swarm(action: Literal["add", "status", "kill", "model", "models", "limits", "title", "channel",
+    def swarm(action: Literal["add", "status", "kill", "revive", "model", "models", "limits", "title", "channel",
                               "list", "resume", "guide", "lessons"],
               name: str | None = None, brief: str | None = None, backend: str | None = None,
               model: str | None = None, cwd: str | None = None, tasks: list[str] | None = None,
@@ -369,7 +373,10 @@ def build_server() -> FastMCP:
           limits: when a turn counts as stuck, in minutes: {stall_minutes, grace_minutes,
           max_minutes} (see `limits`).
         - status: members, their state (starting/working/waiting/killed), turns, positions.
-        - kill{name}: stop a worker (or a whole name-N group) for good.
+        - kill{name}: end a worker (or a name-N group; "all": every worker, which ends the swarm).
+          Its conversation and workspace are kept, and nothing wakes it until it is revived.
+        - revive{name}: bring an ended worker (or group, or "all") back, parked; mention it to
+          continue its conversation.
         - model{name, model?, effort?}: switch a worker's model and/or reasoning effort from its
           next turn (e.g. after quota); effort "" goes back to the CLI's default.
         - models: available worker CLIs and what each worker runs.
@@ -434,6 +441,8 @@ def build_server() -> FastMCP:
             out = _status(current)
         elif action == "kill":
             out = _kill(current, name)
+        elif action == "revive":
+            out = _revive(current, name)
         elif action == "model":
             out = _set_model(current, name, model, effort)
         elif action == "limits":
@@ -464,14 +473,42 @@ def build_server() -> FastMCP:
                 raise ValueError("workers can only manage themselves and the helpers they added")
         return found
 
+    def _everyone(state: dict[str, Any], name: str | None, ended: bool) -> list[str] | None:
+        """For ``name`` "all": every worker that is live (``ended``: that was ended). Only the
+        coordinator may; None for any other name."""
+        if name != "all":
+            return None
+        if session.is_worker:
+            raise ValueError('only the coordinator can act on "all"')
+        found = team.workers(state, ended)
+        if not found:
+            raise ValueError("no worker was ended" if ended else "no worker is live")
+        return found
+
     def _kill(swarm: Swarm, name: str | None) -> str:
-        names = _targets(swarm.read_state(), name)
+        state = swarm.read_state()
+        names = _everyone(state, name, ended=False) or _targets(state, name)
         if session.member in names:
-            raise ValueError("you cannot kill yourself; post [done] and park instead")
+            raise ValueError("you cannot end yourself; post [done] and park instead")
         kept = team.kill(swarm, names)
-        result: dict[str, Any] = {"status": "killed", "names": names}
+        result: dict[str, Any] = {"status": "ended", "names": names,
+                                  "note": "their conversations are kept: swarm{action:'revive', name} brings them back"}
         if kept:
-            result["note"] = f"their workspaces are kept (merge their branches, then delete): {', '.join(kept)}"
+            result["workspaces"] = f"kept (merge their branches, then delete): {', '.join(kept)}"
+        return _json(result)
+
+    def _revive(swarm: Swarm, name: str | None) -> str:
+        state = swarm.read_state()
+        names = _everyone(state, name, ended=True) or _targets(state, name)
+        live = [k for k in names if state["members"][k]["state"] != "killed"]
+        if live:
+            raise ValueError(f"{', '.join(live)} {'is' if len(live) == 1 else 'are'} not ended")
+        fresh = team.revive(swarm, names)
+        result: dict[str, Any] = {"status": "revived", "names": names,
+                                  "note": "parked; mention them to continue: posts made while they were ended "
+                                          "did not reach them, so say what to do or cite the posts"}
+        if fresh:
+            result["fresh"] = f"no conversation yet, so they start again from their brief: {', '.join(fresh)}"
         return _json(result)
 
     def _set_model(swarm: Swarm, name: str | None, model: str | None, effort: str | None = None) -> str:

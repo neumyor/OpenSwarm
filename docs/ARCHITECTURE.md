@@ -176,7 +176,12 @@ A worker's entry in `members`:
 5. If a turn fails, the daemon posts `@coordinator [error] <name>'s turn failed: …`
    (or to the worker's parent, for helpers). A worker that never finished a turn
    gets its brief again the next time it is woken.
-6. **`kill`** sets `state: killed`; the daemon stops a running turn. Killed names stay taken.
+6. **`kill`** ends a worker: `state: killed`, and the daemon stops a running turn. Its session,
+   workspace and name are kept. `kill` with `name: "all"` ends every worker, which ends the
+   swarm; the coordinator does that only when the user says so.
+7. **`revive`** brings an ended worker (or `"all"`) back as `waiting`, parked after the
+   current board head: posts made while it was ended do not wake it, and the next one that
+   calls on it continues its conversation (or starts from its brief if it never had one).
 
 ### Who wakes for which post
 
@@ -246,10 +251,11 @@ a worker's does.
 - **An answer is never lost.** When a turn that answers a post by the user ends without
   posting, the daemon posts the agent's final reply for it, as `@user …` in the channel
   the user wrote in, with every other mention neutralized so it wakes no one.
-- **Stop and remove.** Stop sets `stop` on the member; the daemon ends the running turn
-  and posts `[stopped]` (no error). Remove is `kill`.
+- **Stop, end and revive.** Stop sets `stop` on the member; the daemon ends the running
+  turn and posts `[stopped]` (no error). End is `kill`, End swarm is `kill` for every live
+  worker, and Revive is `revive`.
 - **Shared roster code.** `team.py` checks a new worker's settings (`setup`) and writes the
-  roster (`add`, `stop`, `kill`, `take_over`) for the agents' tools and the board alike.
+  roster (`add`, `stop`, `kill`, `revive`, `take_over`) for the agents' tools and the board alike.
   Who may manage whom stays with the caller: `server.py` keeps its own rules for workers
   and their helpers; the user may manage every member.
 - **A coordinator takes over.** Every coordinator call on a swarm without a coordinator
@@ -413,7 +419,8 @@ board's API (`openswarm board`) is also easy to reuse:
   `/api/swarm/<id>/post` and `/preview` with `{"text", "channel"?}` (post as the user, or
   see whom a post would wake); `/api/swarms` with `{"title"?, "cwd", "agent"?}` (start a
   swarm); `/api/swarm/<id>/add` with `{"name", "backend", "model"?, "effort"?, "cwd"?,
-  "brief"?}`; `/stop` and `/kill` with `{"name"}`; `/delete`.
+  "brief"?}`; `/stop`, `/kill` and `/revive` with `{"name"}` (`"all"` revives every ended
+  agent); `/end` (end every agent); `/delete`.
 
 The steps come from the turn logs. Each worker CLI streams events into
 `logs/<name>.<turn>.out` while the turn runs (`claude -p --output-format stream-json`,

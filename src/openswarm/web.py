@@ -16,7 +16,9 @@ The user's actions (see :mod:`openswarm.user`), all ``POST``:
 - ``/api/swarm/<id>/post``         post (``{"text", "channel"?}``)
 - ``/api/swarm/<id>/preview``      who that post would wake, without posting it
 - ``/api/swarm/<id>/add``          add an agent (``{"name", "backend", "model"?, "effort"?, "cwd"?, "brief"?}``)
-- ``/api/swarm/<id>/stop``, ``/kill``  stop an agent's turn, remove the agent (``{"name"}``)
+- ``/api/swarm/<id>/stop``, ``/kill``, ``/revive``  stop an agent's turn, end the agent,
+  bring an ended one back (``{"name"}``; ``"all"`` revives every ended agent)
+- ``/api/swarm/<id>/end``          end every agent (the swarm can be revived later)
 - ``/api/swarm/<id>/delete``       delete the swarm
 
 Everything is read through :class:`openswarm.store.Swarm`. The server writes only for
@@ -46,7 +48,7 @@ from .store import LIVE_STATES, Swarm, coordinator_waiting, home, mentions, unre
 
 BRIEF_LIMIT = 2000
 _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,199}$")
-_ACTION_RE = re.compile(r"^/api/swarm/([^/]+)/(post|preview|add|stop|kill|delete)/?$")
+_ACTION_RE = re.compile(r"^/api/swarm/([^/]+)/(post|preview|add|stop|kill|revive|end|delete)/?$")
 _AGENT_FIELDS = ("name", "backend", "model", "effort", "cwd", "brief")
 CATALOG_SECONDS = 60  # listing models can run a CLI: reuse the answer for a while
 _catalog: dict[str, Any] = {"at": 0.0, "rows": []}
@@ -163,6 +165,10 @@ def act(path: str, data: dict[str, Any]) -> dict[str, Any]:
         return user.stop(swarm, _field(data, "name"))
     if action == "kill":
         return user.kill(swarm, _field(data, "name"))
+    if action == "revive":
+        return user.revive(swarm, _field(data, "name"))
+    if action == "end":
+        return user.end(swarm)
     return user.delete(swarm)
 
 

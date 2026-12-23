@@ -73,10 +73,10 @@ def add(swarm: Swarm, agent: dict[str, Any]) -> dict[str, Any]:
     return {"workers": team.add(swarm, names, [brief], how, USER, USER)}
 
 
-def _worker(swarm: Swarm, name: str) -> str:
-    member = swarm.read_state()["members"].get(name)
-    if not member or member.get("role") != "worker" or member.get("state") == "killed":
-        raise LookupError(f"no agent named {name!r} in this swarm")
+def _worker(swarm: Swarm, name: str, ended: bool = False) -> str:
+    """``name`` if it is a live agent (with ``ended``: one that was ended)."""
+    if name not in team.workers(swarm.read_state(), ended):
+        raise LookupError(f"no {'ended ' if ended else ''}agent named {name!r} in this swarm")
     return name
 
 
@@ -86,8 +86,24 @@ def stop(swarm: Swarm, name: str) -> dict[str, Any]:
 
 
 def kill(swarm: Swarm, name: str) -> dict[str, Any]:
-    """Remove the agent for good."""
-    return {"removed": name, "kept_workspaces": team.kill(swarm, [_worker(swarm, name)])}
+    """End the agent; it can be revived with its conversation."""
+    return {"ended": [name], "kept_workspaces": team.kill(swarm, [_worker(swarm, name)])}
+
+
+def end(swarm: Swarm) -> dict[str, Any]:
+    """End every agent of the swarm; they can be revived with their conversations."""
+    names = team.workers(swarm.read_state())
+    if not names:
+        raise ValueError("no agent is live in this swarm")
+    return {"ended": names, "kept_workspaces": team.kill(swarm, names)}
+
+
+def revive(swarm: Swarm, name: str) -> dict[str, Any]:
+    """Bring back an ended agent (``all``: every ended agent), parked with its conversation."""
+    names = team.workers(swarm.read_state(), ended=True) if name == "all" else [_worker(swarm, name, ended=True)]
+    if not names:
+        raise ValueError("no agent of this swarm was ended")
+    return {"revived": names, "fresh": team.revive(swarm, names)}
 
 
 def delete(swarm: Swarm) -> dict[str, Any]:

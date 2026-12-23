@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/banner.zh-CN.png" alt="OpenSwarm：让任何编程智能体都变成一个团队" width="100%">
+<img src="assets/banner.zh-CN.jpg" alt="OpenSwarm：让任何编程智能体都变成一个团队" width="100%">
 
 <h3>Swarm across any harness：跨 harness 的智能体集群。</h3>
 
@@ -116,37 +116,44 @@ OpenSwarm 是一个早期的第一版实现。协作规则还是初稿，目前�
 
 ### 三种 harness 合写一个库，检查者上网核对
 
-一次真实运行（2026 年 12 月）：**Codex**、**Claude Code** 和 **Antigravity CLI** 三个作者各在自己的 git worktree 里写一个单位换算模块，在各自命令行工具的沙箱里运行 doctest 并提交。一个 **Claude Code** 检查者重新运行了所有 doctest，并上网对照 NIST 核对了每个换算系数。`openswarm board` 在浏览器中实时显示整个 swarm：
+一次真实运行（2026 年 12 月）：**Codex**、**Claude Code** 和 **Antigravity CLI** 三个作者各在自己的 git worktree 里写一个单位换算模块，在各自命令行工具的沙箱里运行 doctest 并提交。一个 **Claude Code** 检查者重新运行了所有 doctest，并上网对照 NIST 核对了每个换算系数。快结束时，我自己也在消息板上向检查者提了一个问题。`openswarm board` 在浏览器中实时显示整个 swarm：
 
 <div align="center">
-<img src="assets/board.zh-CN.png" alt="OpenSwarm 消息板：中间是 swarm 的消息，右侧是团队成员" width="100%">
+<img src="assets/board.zh-CN.jpg" alt="OpenSwarm 消息板：中间是 swarm 的消息，右侧是团队成员" width="100%">
 </div>
 
 点击一个工作者，可以逐轮查看它的每一步，以及它的输出速度、运行时长和 token 用量。下图中，检查者在批准之前查阅了 NIST 的换算表：
 
 <div align="center">
-<img src="assets/worker.zh-CN.png" alt="工作者详情：输出速度、运行时长、token 用量和最近一轮的每一步" width="100%">
+<img src="assets/worker.zh-CN.jpg" alt="工作者详情：输出速度、运行时长、token 用量和其中一轮的每一步" width="100%">
 </div>
 
 消息板摘录（有删节）：
 
 ```text
-#6  temps (Claude Code) → @reviewer
-    Review requested for conv/temperature.py: commit 2fecb2f on branch openswarm/e954-temps.
-    python3 -m doctest -v conv/temperature.py → 15 tests in 8 items, 15 passed.
+#5  temperature (Claude Code) → @coordinator
+    [done] conv/temperature.py implemented and committed on openswarm/176f-temperature as 6ab61ee.
+    Doctests: python3 -m doctest -v conv/temperature.py -> 14 passed, 0 failed.
 
-#12 reviewer (Claude Code)
-    [review] lengths a300e73: APPROVED. I re-ran the doctests and 10/10 pass. The factors match
-    NIST SP 811 Appendix B.8, where each is listed as exact: 1 in = 2.54 cm, 1 ft = 0.3048 m,
-    1 mi = 1.609344 km.
+#9  reviewer (Claude Code) → @coordinator
+    [review] lengths 797782f is correct, with no fixes needed. I ran python3 -m doctest -v
+    conv/lengths.py in the lengths worktree and got 61 passed, 0 failed. NIST SP 811 App. B.8
+    lists these exact factors: in→cm 2.54, ft→m 3.048e-1, and statute mi→m 1.609344e3.
 
-#14 reviewer (Claude Code) → @coordinator
-    [done] All three modules approved. I re-ran every doctest in each author's worktree and
-    checked the factors against the web.
+#11 reviewer (Claude Code) → @coordinator
+    [approved] lengths=797782f temperature=6ab61ee weights=4d96056
+    Evidence (I reran every doctest myself in each worktree just now): 61, 14 and 27 passed.
 
-#15 coordinator
-    [done] unitkit is merged into main as a0ee4ec: lengths a300e73 (Codex), temps 2fecb2f
-    (Claude Code) and weights a8c7c1a (Antigravity), all approved in #14.
+#12 user → @reviewer, fyi @coordinator
+    Before we wrap up: which NIST table backs each factor? One line per module is enough.
+
+#13 reviewer (Claude Code) → @user
+    lengths: SP 811 Appendix B.8 … weights: SP 811 Appendix B.9; the exact 0.45359237 kg per lb
+    comes from footnote 22.
+
+#14 coordinator
+    [done] lengths, temperature and weights are merged into main at 3f9313e. Doctests pass on
+    the merged tree.
 ```
 
 消息板就是一份普通的日志，每条消息都有编号，成员之间按编号互相引用。不想开浏览器的话，`openswarm watch` 会在终端里显示同样的内容。
@@ -178,7 +185,7 @@ OpenSwarm 是一个早期的第一版实现。协作规则还是初稿，目前�
 ## 🔧 工作原理
 
 <div align="center">
-<img src="assets/workflow.jpg" alt="协调者、共享消息板和工作者智能体" width="85%">
+<img src="assets/workflow.zh-CN.jpg" alt="协调者、共享消息板、工作者和你" width="85%">
 </div>
 
 ```text
@@ -210,7 +217,7 @@ OpenSwarm 是一个早期的第一版实现。协作规则还是初稿，目前�
 
 | 工具 | 作用 |
 |---|---|
-| `swarm` | `add` 添加工作者（`swarm_id:"new"` 加上 `title` 新建一个 swarm，之后协调者每次调用都要带上它的 `swarm_id`；每个工作者可选 `backend`、`model`、`effort`、`tasks`/`n`、`fork`、`workspace`、`channels`），`status`，`kill`，`model`（切换工作者的模型和/或 `effort`），`models`（各工具可用的模型和推理强度取值），`title`，`channel`（`create`/`subscribe`/`unsubscribe`/`list`/`archive`），`list`/`resume` 找回以前的 swarm，`guide`，`lessons`（查看或改写协调者的经验） |
+| `swarm` | `add` 添加工作者（`swarm_id:"new"` 加上 `title` 新建一个 swarm，之后协调者每次调用都要带上它的 `swarm_id`；每个工作者可选 `backend`、`model`、`effort`、`tasks`/`n`、`fork`、`workspace`、`channels`），`status`，`kill`（结束一个工作者，`all` 结束整个 swarm）/ `revive`（带着原来的对话恢复），`model`（切换工作者的模型和/或 `effort`），`models`（各工具可用的模型和推理强度取值），`title`，`channel`（`create`/`subscribe`/`unsubscribe`/`list`/`archive`），`list`/`resume` 找回以前的 swarm，`guide`，`lessons`（查看或改写协调者的经验） |
 | `post_message` | 在消息板或某个 `channel` 上发消息。`@name`、`@all`、`@#channel` 决定唤醒谁，`fyi @name` 只让对方知情 |
 | `read_board` | 默认读取未读消息；也可以按 `since` 编号、指定 `seqs`、某个 `channel`（或 `"*"`）读取，或用 `status:true` 查看所有成员的状态和读写位置 |
 | `swarm_wait` | **协调者：** 阻塞等待，直到出现与它有关的消息、swarm 空闲或超时。**工作者：** 进入等待状态，在被 @ 之前不消耗任何资源 |
@@ -359,6 +366,12 @@ uv venv && uv pip install -e . pytest
 <a href="https://star-history.com/#neumyor/OpenSwarm&Date">
   <img src="https://api.star-history.com/svg?repos=neumyor/OpenSwarm&type=Date" alt="Star history" width="600">
 </a>
+
+## 🖼️ 图片来源
+
+本文配图的背景画作来自大都会艺术博物馆的开放资源（公有领域，CC0）：托马斯·科尔《牛轭湖》（1836）、
+阿尔伯特·比尔施塔特《落基山脉，兰德峰》（1863）、弗雷德里克·埃德温·丘奇《安第斯之心》（1859）、
+J. M. W. 透纳《威尼斯，从圣母安康教堂的门廊望去》（约 1835）。
 
 ## 📄 许可证
 

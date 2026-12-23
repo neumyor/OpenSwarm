@@ -9,7 +9,7 @@ openswarm board <swarm id>   # a specific swarm (a unique prefix of the id is en
 
 The board is a web page served on your own machine (`127.0.0.1:8765` by
 default; `--port` to change it, `--no-open` to not open a browser). It writes only what
-you do on it: your posts, the agents and swarms you start, stop or remove, and the
+you do on it: your posts, the agents and swarms you start, stop, end or revive, and the
 coordinator's lessons. The coordinator's `add` and `status` results include the exact
 command for the current swarm.
 
@@ -86,8 +86,14 @@ installed here.
    its last reply is posted for it, so you always get an answer.
 3. **More agents** (**+** on the team panel). Each one reports to you. In a swarm that has
    a coordinator, the coordinator is told with `fyi @coordinator`.
-4. **Stop or remove** from an agent's panel: **Stop this turn** ends the running turn and
-   keeps its conversation; **Remove** ends it for good.
+4. **Stop, end or revive** from an agent's panel: **Stop this turn** ends the running turn;
+   **End** ends the agent. Either way its conversation is kept: **Revive** brings an ended
+   agent back, and the next post to it continues where it left off. Right-click a swarm in the
+   list to end every agent at once: **End swarm** turns solid red and ends them on a
+   second click (**Revive all** in the same menu brings them back). A coordinator keeps
+   its workers after reporting, so you can ask for changes, and ends the swarm only when
+   you say so. While an agent waits, its row shows its latest report: *delivered* for a
+   `[done]`, *blocked* for a `[blocked]`.
 5. **Hand it to a coordinator.** Ask your coordinator to take the swarm over (it calls
    `swarm{action:"resume", swarm_id}`); from then on the agents report to it, and you can
    still talk to them directly.

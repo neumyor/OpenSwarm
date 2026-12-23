@@ -1,4 +1,4 @@
-"""The roster: adding, stopping and removing workers, and a coordinator taking a swarm over.
+"""The roster: adding, stopping, ending and reviving workers, and a coordinator taking a swarm over.
 
 Shared by the agents' tools (``server``) and the user's board (``user``). This module
 checks a worker's own settings and writes the roster; who may manage whom is the
@@ -128,9 +128,16 @@ def stop(swarm: Swarm, names: list[str]) -> list[str]:
     return busy
 
 
+def workers(state: dict[str, Any], ended: bool = False) -> list[str]:
+    """The live workers, or with ``ended`` the ones that were ended."""
+    return [k for k, m in state["members"].items()
+            if m.get("role") == "worker" and (m.get("state") == "killed") == ended]
+
+
 def kill(swarm: Swarm, names: list[str], wake: bool = True) -> list[str]:
-    """Remove ``names`` for good; the daemon ends their turns (``wake``: start it if it is
-    not running). Returns the workspaces they leave behind."""
+    """End ``names``: the daemon ends their turns (``wake``: start it if it is not running)
+    and nothing wakes them again until they are revived. Their conversations and workspaces
+    are kept. Returns the workspaces."""
     with swarm.edit() as state:
         for k in names:
             state["members"][k]["state"] = "killed"
@@ -138,6 +145,17 @@ def kill(swarm: Swarm, names: list[str], wake: bool = True) -> list[str]:
     if wake:
         ensure_daemon(swarm)
     return kept
+
+
+def revive(swarm: Swarm, names: list[str]) -> list[str]:
+    """Bring ended workers back, parked: the next post that calls on one continues its
+    conversation. Posts made while it was ended do not wake it. Returns the names that had
+    no conversation yet, so they start again from their brief."""
+    with swarm.edit() as state:
+        for k in names:
+            state["members"][k].update(state="waiting", pid=None, stop=False, interrupted=False,
+                                       wait_since=state["head"], last_woken_seq=state["head"])
+        return [k for k in names if not state["members"][k].get("session_ready")]
 
 
 def take_over(swarm: Swarm, backend: str) -> bool:
