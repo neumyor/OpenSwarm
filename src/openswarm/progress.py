@@ -67,27 +67,37 @@ def _roots(cwd: str) -> list[str]:
     out: list[str] = []
     for root in (cwd or "").split(os.pathsep):
         for r in (root, os.path.realpath(root) if root else ""):
-            r = r.rstrip(os.sep)
+            r = r.rstrip("/\\")
             if r and r not in out:
                 out.append(r)
     return out
 
 
+def _spellings(root: str) -> tuple[str, ...]:
+    # A Windows cwd uses backslashes, but CLIs log paths with either separator
+    spellings = {root, root.replace("\\", "/"), root.replace("/", "\\")}
+    return tuple(s + sep for s in spellings for sep in ("/", "\\"))
+
+
 def _rel(path: str, cwd: str) -> str:
     path = str(path)
     for root in _roots(cwd):
-        if path.startswith(root + os.sep):
-            return path[len(root) + 1:]
+        for prefix in _spellings(root):
+            if path.startswith(prefix):
+                return path[len(prefix):]
     home = os.path.expanduser("~")
-    return "~" + path[len(home):] if path.startswith(home + os.sep) else path
+    return next(("~" + path[len(p) - 1:] for p in _spellings(home) if path.startswith(p)), path)
 
 
 def _shorten(text: str, cwd: str) -> str:
     """Paths inside a command line, shortened like ``_rel``."""
     for root in _roots(cwd):
-        text = text.replace(root + os.sep, "")
+        for prefix in _spellings(root):
+            text = text.replace(prefix, "")
     home = os.path.expanduser("~")
-    return text.replace(home + os.sep, "~" + os.sep)
+    for prefix in _spellings(home):
+            text = text.replace(prefix, "~" + prefix[-1])
+    return text
 
 
 def _label(kind: str, inp: Any, cwd: str) -> str:

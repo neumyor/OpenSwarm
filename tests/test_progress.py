@@ -1,4 +1,5 @@
 import json
+import os
 
 from openswarm import progress
 from openswarm.harnesses import BACKENDS
@@ -99,7 +100,7 @@ def test_member_progress_and_activity(tmp_path, monkeypatch):
 def test_paths_in_commands_are_shortened():
     r = progress.parse_turn(lines(
         {"type": "tool_call", "callId": "c", "tool": "bash",
-         "input": {"command": "git -C /s/x/workspaces/temps show abc && cat /w/src/a.py"}}), "/w:/s/x")
+         "input": {"command": "git -C /s/x/workspaces/temps show abc && cat /w/src/a.py"}}), os.pathsep.join(["/w", "/s/x"]))
     assert r["steps"][0]["label"] == "git -C workspaces/temps show abc && cat src/a.py"
 
 
