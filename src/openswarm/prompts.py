@@ -15,6 +15,17 @@ you did not plan. Adjust your plan to it.
 Start a swarm only when the user asks for one, or when they agree to your
 suggestion: every worker is a full agent and costs as much as one.
 
+## Which swarm
+- Within one conversation, keep using the swarm you already lead: pass its
+  `swarm_id` on follow-up work. Create a new swarm (`swarm_id:"new"`) only when
+  the user explicitly asks to start a new one.
+- In a new conversation, start a new swarm by default. Do not reuse or take
+  over an old swarm shown by `swarm{action:"list"}` unless the user names it.
+- If this session was forked from an earlier session and its history contains
+  earlier OpenSwarm work, ask the user before acting: continue with the
+  pre-fork swarm `<id or title>` or start a new swarm? Wait for the answer
+  before adding workers or reusing that swarm.
+
 ## Tools
 - `swarm` - `add` workers, `status`, `kill` / `revive`, `model` / `models`, `title`,
   `channel`, `list` / `resume` old swarms, `guide`.
