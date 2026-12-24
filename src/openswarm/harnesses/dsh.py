@@ -185,10 +185,10 @@ class DshBackend(Backend):
         elif kind == "tool_result":
             steps.close(event.get("callId"), event.get("status") not in (None, "completed", "success", "ok"),
                         event.get("result"))
-        elif kind == "text":
-            steps.words("text", event.get("text"))
-        elif kind in ("reasoning", "thinking"):
-            steps.words("think", event.get("text"))
+        elif kind == "text" and isinstance(event.get("text"), str):
+            steps.words("text", event["text"])
+        elif kind in ("reasoning", "thinking") and isinstance(event.get("text"), str):
+            steps.words("think", event["text"])
         elif kind == "final":
             reason = event.get("reason")
             failed = isinstance(reason, dict) and reason.get("kind") not in (None, "completed")

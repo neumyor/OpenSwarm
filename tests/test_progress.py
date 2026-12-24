@@ -151,7 +151,12 @@ def test_tokens_from_every_harness():
     assert progress.parse_turn(claude, backend="claude")["tokens"] == {"input": 330, "output": 40}
     assert progress.parse_turn(codex, backend="codex")["tokens"] == {"input": 500, "output": 60}
     assert progress.parse_turn(dsh, backend="dsh")["tokens"] == {"input": 2000, "output": 14}
+    opencode = lines(
+        {"type": "step_finish", "sessionID": "ses_1", "part": {
+            "reason": "stop",
+            "tokens": {"input": 100, "output": 15, "reasoning": 5, "cache": {"read": 800, "write": 100}}}})
     assert progress.parse_turn(agy, backend="agy")["tokens"] == {"input": 1000, "output": 8}
+    assert progress.parse_turn(opencode, backend="opencode")["tokens"] == {"input": 1000, "output": 20}
 
 
 def test_usage_counts_running_time_only():

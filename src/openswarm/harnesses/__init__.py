@@ -15,9 +15,10 @@ from .base import PROMPT_ARG, SERVER_NAME, Backend, Launch, TurnResult, worker_a
 from .claude import ClaudeBackend
 from .codex import CodexBackend
 from .dsh import DshBackend
+from .opencode import OpenCodeBackend
 
 # In this order when nothing else picks one (see ``default_backend``).
-HARNESSES: tuple[Backend, ...] = (ClaudeBackend(), CodexBackend(), DshBackend(), AgyBackend())
+HARNESSES: tuple[Backend, ...] = (ClaudeBackend(), CodexBackend(), DshBackend(), AgyBackend(), OpenCodeBackend())
 BACKENDS: dict[str, Backend] = {b.name: b for b in HARNESSES}
 
 
@@ -59,4 +60,4 @@ def labels() -> dict[str, str]:
 
 
 __all__ = ["BACKENDS", "HARNESSES", "PROMPT_ARG", "SERVER_NAME", "AgyBackend", "Backend", "ClaudeBackend",
-           "CodexBackend", "DshBackend", "Launch", "TurnResult", "catalog", "default_backend", "labels", "worker_access", "worker_mode"]
+           "CodexBackend", "DshBackend", "OpenCodeBackend", "Launch", "TurnResult", "catalog", "default_backend", "labels", "worker_access", "worker_mode"]
