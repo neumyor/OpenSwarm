@@ -589,7 +589,7 @@ def test_harness_details_stay_in_their_modules():
     core = [root / f"{m}.py" for m in ("daemon", "store", "web", "watch", "workspace", "cli", "server", "progress",
                                        "watchdog")]
     core.append(root / "static" / "board.html")
-    pattern = re.compile(r"claude|codex|\bdsh\b|deepseek|\bagy\b|antigravity|gemini", re.I)
+    pattern = re.compile(r"claude|codex|\bdsh\b|deepseek|\bagy\b|antigravity|gemini|opencode", re.I)
     leaks = [f"{p.name}:{i}: {line.strip()}" for p in core
              for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if pattern.search(line)]
     assert not leaks, "harness-specific code outside openswarm/harnesses:\n" + "\n".join(leaks)
@@ -713,7 +713,14 @@ def test_effort_per_harness(tmp_path, monkeypatch):
     AgyBackend().check_effort("gemini-x-high", "high")
     AgyBackend().check_effort("gemini-x", "high")
 
-    assert all(be.effort_hint for be in (ClaudeBackend(), CodexBackend(), AgyBackend(), DshBackend()))
+    from openswarm.harnesses import OpenCodeBackend
+    argv = at(OpenCodeBackend, model="openai/gpt-5", effort="high")
+    assert argv[argv.index("--variant") + 1] == "high" and "--variant" not in at(OpenCodeBackend)
+    assert "--variant" not in at(OpenCodeBackend, model="openai/gpt-5#high", effort="high")
+    with pytest.raises(ValueError, match="already sets variant"):
+        OpenCodeBackend().check_effort("openai/gpt-5#high", "low")
+
+    assert all(be.effort_hint for be in (ClaudeBackend(), CodexBackend(), AgyBackend(), DshBackend(), OpenCodeBackend()))
     assert "high" in ClaudeBackend().describe("claude", {"model": "m", "effort": "high"})
 
 

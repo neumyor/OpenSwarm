@@ -15,6 +15,7 @@ way. For installing OpenSwarm into the coordinator's harness, see [INSTALL.md](.
 | Codex | `codex` | Codex CLI 0.167 (bundled with the ChatGPT app), a DeepSeek model through a custom provider | ✅ Tested end to end |
 | DeepSeek Harness | `dsh` | dsh 0.2.2, a DeepSeek model through a custom provider | ✅ Tested end to end |
 | Antigravity CLI | `agy` | agy 1.5.18, its default Gemini model | ✅ Tested: edits, commits, swarm tools, resume (see below) |
+| OpenCode | `opencode` | Unit-tested against `opencode run --format json` schema; live CLI run pending | ⚠️ Experimental (needs live run) |
 
 All tests ran on macOS. Windows code paths exist but have never been run.
 
@@ -30,6 +31,7 @@ through; the CLI, or the model behind it, rejects one it does not take.
 | Codex | `-c model_reasoning_effort=<level>` | what the model accepts, e.g. low, medium, high, xhigh |
 | DeepSeek Harness | `reasoningEffort` in the worker's model settings | needs `model` too; the model lists its effort ids |
 | Antigravity CLI | `--effort <level>` | a model id ending in `-low`, `-medium`, `-high` or `-xhigh` already sets it; a different effort is refused |
+| OpenCode | `--variant <level>` | model variant (e.g. low, medium, high, xhigh, max); a model id ending in `#<variant>` already sets it |
 
 ### A mixed swarm that worked
 
@@ -79,6 +81,7 @@ Each harness module turns them into its CLI's settings. All of this was tried li
 | Codex | Always: commands run in `workspace-write` | The sandbox may reach the network; `web_search="live"` | Commands are offline. Codex's own search tool stays on |
 | DeepSeek Harness | Always: commands run in `workspace-write` | On already | Its web tools and network stay on: dsh has no switch for them |
 | Antigravity CLI | `--sandbox` and `command(*)` | Its `search_web` tool; commands stay offline | `search_web` stays on |
+| OpenCode | `permission.bash = "allow"` via `OPENCODE_CONFIG_CONTENT` | `webfetch`, `websearch`, `codesearch` allowed | Web tools denied |
 
 Without `run`, Claude Code workers may only run git (plus `OPENSWARM_CLAUDE_TOOLS`), and
 Antigravity workers git and read-only commands (plus `OPENSWARM_AGY_TOOLS`).
@@ -280,6 +283,45 @@ coordinator wakes it again: its files and conversation are kept, and it carries 
 **Full mode:** `--dangerously-skip-permissions`.
 
 **Fork:** not supported (agy cannot fork a conversation).
+
+## OpenCode
+
+**How it runs:** `opencode run --format json`, resumed with `--session <id>` (and forked
+with `--fork`). The prompt is sent on stdin. The swarm's MCP server and unattended
+permission rules are passed inline through `OPENCODE_CONFIG_CONTENT`.
+
+**Which binary:** `$OPENSWARM_OPENCODE_BIN` if set, else `opencode` on PATH.
+
+**Model and variant:** written `<provider>/<model>` as listed by `opencode models` (and
+`swarm{action:"models"}`), passed with `--model`. Reasoning effort is passed as a model
+variant with `--variant <level>` (unless the model id already carries `#<variant>`).
+
+**MCP server:** attached inline under `mcp.openswarm` (`type: "local"`) with the worker's
+identity (`OPENSWARM_DIR`, `OPENSWARM_MEMBER`) in both `environment` and the process
+environment. `OPENCODE_SERVER_PASSWORD` and `OPENCODE_SERVER_USERNAME` are stripped from
+the worker environment so headless `opencode run` does not fail internal authentication.
+
+**Permissions (safe mode, the default):**
+
+- `openswarm_*` is allowed and `question` / `doom_loop` are denied so a headless turn
+  never pauses for approval;
+- `read` denies credential folders (`~/.ssh`, `~/.aws`, `~/.config/gh`, …);
+- `external_directory` allows the shared workspaces and a worktree's outer `.git`
+  directory so commits from a git worktree work, and denies other external paths;
+- with `run`: `bash` is set to `"allow"`; without `run`: only safe git commands plus
+  comma-separated patterns from `OPENSWARM_OPENCODE_TOOLS` (`tests` adds common test and
+  build commands);
+- with `web`: `webfetch`, `websearch`, and `codesearch` are allowed (denied without `web`).
+
+**Full mode:** `permission: {"*": "allow", "question": "deny"}`.
+
+**Fork:** `fork:"<member>"` passes `--session <id> --fork`.
+
+**Status:** unit-tested against OpenCode's `--format json` event schema (`step_start`,
+`tool_use`, `text`, `reasoning`, `step_finish`, `error`). End-to-end live verification
+with an actual `opencode` CLI (session resume across fresh processes, unattended MCP
+calls, worktree commits, and token streaming) is still needed before removing the
+experimental note.
 
 ## Adding a harness
 
