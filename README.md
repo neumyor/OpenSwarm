@@ -249,6 +249,7 @@ Everything lives in `~/.openswarm/swarms/<id>/`: `board.jsonl`, `state.json`, an
 | `post_message` | Post to the board, or to a `channel`. `@name`, `@all` and `@#channel` decide who is woken; `fyi @name` only informs. |
 | `read_board` | Your unread posts by default, or `since` a number, specific `seqs`, one `channel` (or `"*"`), or `status:true` for every member's state and positions. |
 | `swarm_wait` | **Coordinator:** blocks until something concerns it, the swarm is idle, or a timeout passes. **Worker:** parks it, at no cost, until it is mentioned. |
+| `todo` | **Worker only:** its plan for the turn, shown on the board and updated as it works. |
 
 The coordinator's playbook (how to split work, write briefs, use reviewers and
 when to stop) is sent to the agent as the server's instructions, so it knows how to

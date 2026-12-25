@@ -37,8 +37,9 @@ What it shows:
 Click a worker in the team list. A panel opens with:
 
 - its tool, model, reasoning effort, task and last error;
-- a speed card: its output speed (output tokens per second), how long it has run, and
-  the input and output tokens it used. Only time inside turns counts, so waiting does
+- a speed card: its output speed (output tokens per second), how long it has run, the
+  input and output tokens it used, and its cache hit rate (the share of its input read
+  from the prompt cache). Only time inside turns counts, so waiting does
   not lower the speed, which makes it a fair way to compare workers and models. Input
   counts every token read, cached or not; output includes thinking. The speed uses
   finished turns, since some CLIs report a turn's tokens only at its end, and it
@@ -46,6 +47,10 @@ Click a worker in the team list. A panel opens with:
 - one tab per turn, marked running, finished, failed or interrupted, with what started
   it (got its task, woken by new messages, resumed after an interruption), when it
   started and how long it took;
+- the turn's plan: before a turn of more than a step or two a worker calls `todo` with
+  what it is going to do, and calls it again as items are done or the plan changes.
+  The panel shows the list as it stands, and the team list shows `2/5 · what it is on
+  now` under a working member. A one-step turn has no plan;
 - the turn's steps: files read and edited, commands run, messages posted, waits, and
   what the agent said between them. A failed step shows why.
 

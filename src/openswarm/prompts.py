@@ -154,6 +154,7 @@ Tools:
   next: `@{boss}`, another worker, or `@all` for everyone.
 - `swarm_wait` - park when you have nothing left to do. You use nothing while
   parked and you are restarted automatically when someone @mentions you.
+- `todo` - your plan for the turn, which the user reads as you work.
 - `swarm` - `status`; `add` helpers for parts of your own piece (they report to
   you); `kill` or `model` your own helpers.
 
@@ -173,7 +174,14 @@ Rules:
    those who only need to know go after `fyi` (`fyi @name`) and are not woken.
    Cite earlier posts by number (#12) instead of repeating them.
 {rule4}
-6. Run anything that takes long (training, a big test run, a server) in the
+6. Plan before you act. Start every turn by calling `todo` with what you are
+   going to do, then do it; skip the list only when the turn is a single quick
+   step, such as acknowledging a post. The user reads the list to see your plan and
+   how far you are, so keep it short, with one item in progress at a time. Call
+   `todo` again with the whole list each time an item is done, before you start
+   the next, and when a new post or a new finding changes the plan. The last call
+   before you end the turn shows what is finished.
+7. Run anything that takes long (training, a big test run, a server) in the
    background with its output in a log file (`nohup <cmd> > run.log 2>&1 &`),
    say where the log is, and end your turn; check back when you are woken. Never
    run a command that waits for input or never exits in the foreground. A turn
@@ -214,13 +222,13 @@ def worker_rules(name: str, title: str, boss: str, seq: int, brief: str, extras:
 
 
 WORKSPACE_NOTE = """\
-7. You work in your own copy of the repository: {path} on branch `{branch}`.
+8. You work in your own copy of the repository: {path} on branch `{branch}`.
    It starts at the last commit; changes others have not committed are not in
    it. Commit your work there and say which commits in your [done] post.
 """
 
 CHANNEL_NOTE = """\
-8. You are in channel(s) {channels}. Your posts go to #{home} unless you pass
+9. You are in channel(s) {channels}. Your posts go to #{home} unless you pass
    `channel`. Everyone also sees #main, which is for what the whole swarm needs.
 """
 

@@ -338,6 +338,7 @@ button.member:hover { background: var(--hover); }
 .m-state.now { color: var(--text); }
 .m-state .m-txt { overflow: hidden; text-overflow: ellipsis; }
 .m-state.m-failed { color: var(--red-text); }
+.m-state.m-todo b { font-weight: 600; color: var(--text); }
 .m-state.m-stalled { color: var(--orange-text); }
 .d-stalled { background: var(--accent); }
 .chev { color: var(--faint); }
@@ -429,7 +430,7 @@ details.ended[open] > summary .chev { transform: rotate(90deg); }
 .speed-val { font-size: 22px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
 .speed-val small { margin-left: 4px; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
 .speed-cap { margin-top: 2px; font-size: 12px; color: var(--faint); }
-.speed-row { margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.speed-row { margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .speed-row div { min-width: 0; }
 .speed-row span { display: block; font-size: 11.5px; color: var(--faint); }
 .speed-row b { display: block; margin-top: 1px; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -448,6 +449,13 @@ details.ended[open] > summary .chev { transform: rotate(90deg); }
 .tstat.ts-failed { color: var(--red-text); }
 .tstat.ts-running { color: var(--green-text); }
 .tstat.ts-stopped { color: var(--muted); }
+.todo { list-style: none; margin: 0 0 10px; padding: 10px 14px 6px; border-radius: 14px; background: var(--card-2); }
+.todo-head { margin-bottom: 4px; font-size: 12.5px; color: var(--muted); }
+.todo-head b { color: var(--text); font-weight: 600; }
+.todo li:not(.todo-head) { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: start; padding: 5px 0; font-size: 14px; overflow-wrap: anywhere; }
+.todo .completed .t { color: var(--muted); }
+.todo .in_progress .t { font-weight: 600; }
+.todo .box { width: 16px; height: 16px; margin: 2px 0 0 1px; border-radius: 50%; border: 2px solid var(--line); }
 .steps { list-style: none; margin: 0; padding: 0; position: relative; }
 .step { position: relative; }
 .step.act { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: start; padding: 7px 0; font-size: 14px; }
@@ -599,6 +607,7 @@ details.ended[open] > summary .chev { transform: rotate(90deg); }
     <div class="sec-title" data-i="progress"></div>
     <div class="turns" id="turns"></div>
     <div class="turn-sum" id="turn-sum"></div>
+    <ul class="todo" id="todo" hidden></ul>
     <ol class="steps" id="steps"></ol>
     <div class="sheet-acts" id="sheet-acts"></div>
   </div>
@@ -700,7 +709,7 @@ details.ended[open] > summary .chev { transform: rotate(90deg); }
       sendAuto: "Send to: as @mentioned", sendTo: (n) => `Send to @${n}`,
       watching: (p) => `Watching ${p}`, notFound: "Swarm not found", notFoundBody: "Pick another one from the list.",
       noPosts: "No messages yet", noPostsBody: "The team will start talking here soon.", idle: "Idle",
-      progress: "Progress", close: "Close", speed: "Output speed", runTime: "Run time", inTok: "Input tokens",
+      progress: "Progress", plan: "Plan", cacheHit: "Cache hits", close: "Close", speed: "Output speed", runTime: "Run time", inTok: "Input tokens",
       outTok: "Output tokens", speedSoon: "Shown once a turn ends", speedTip: "Counts only the time it spends running; waiting does not count.", fyiTip: "Only informed: not woken, sees this post when it next reads the board", defaultModel: "Tool default", effort: "Reasoning effort", thinking: "Thinking",
       verbs: { read: "Read", edit: "Edit", write: "Write", run: "Run", search: "Search", web: "Browse", post: "Post",
                board: "Read the board", wait: "Wait for messages", team: "Manage the team", plan: "Update the plan",
@@ -756,7 +765,7 @@ details.ended[open] > summary .chev { transform: rotate(90deg); }
       sendAuto: "发给：按正文的 @", sendTo: (n) => `发给 @${n}`,
       watching: (p) => `正在查看 ${p}`, notFound: "找不到这个 Swarm", notFoundBody: "请从左侧列表中选择另一个。",
       noPosts: "还没有消息", noPostsBody: "团队成员很快会在这里开始交流。", idle: "空闲",
-      progress: "工作进度", close: "关闭", speed: "输出速度", runTime: "运行时长", inTok: "输入 token",
+      progress: "工作进度", plan: "计划", cacheHit: "缓存命中率", close: "关闭", speed: "输出速度", runTime: "运行时长", inTok: "输入 token",
       outTok: "输出 token", speedSoon: "第一轮结束后显示", speedTip: "只计算运行中的时间，等待不计入。", fyiTip: "仅知情：不唤醒，下次读公告板时会看到这条", defaultModel: "工具默认", effort: "推理强度", thinking: "思考",
       verbs: { read: "读取", edit: "修改", write: "写入", run: "运行", search: "查找", web: "查阅网页", post: "发消息",
                board: "查看消息板", wait: "等待新消息", team: "管理团队", plan: "更新计划", agent: "派出子任务", tool: "使用" },
@@ -1436,6 +1445,8 @@ details.ended[open] > summary .chev { transform: rotate(90deg); }
         const rep = st8 === "waiting" && !m.error ? lastReport(name) : "";
         sub = `<span class="m-state"><i class="dot d-${st8}"></i><span class="m-txt">${esc(t("st_" + st8))}${rep ? ` · ${esc(t("rep_" + rep))}` : ""}<span class="m-tool">${tool ? ` · ${esc(tool)}` : ""}${m.effort ? ` · ${esc(m.effort)}` : ""}</span></span></span>`;
       }
+      const plan = st8 === "working" && m.activity && m.activity.todo;
+      if (plan) sub += `<span class="m-state m-todo" title="${esc(plan.doing)}"><b>${plan.done}/${plan.total}</b>${plan.doing ? " · " + esc(plan.doing) : ""}</span>`;
       const err = m.error && !coord ? `<span class="m-state m-failed">${esc(t("lastError"))}</span>` : "";
       const tag = coord ? "div" : "button";
       return `<${tag} class="member${st8 === "killed" && !coord ? " killed" : ""}${SH.name === name ? " on" : ""}" data-name="${esc(name)}">
@@ -1482,7 +1493,7 @@ details.ended[open] > summary .chev { transform: rotate(90deg); }
     const box = $("speed");
     if (!u || !(u.seconds > 0)) { box.hidden = true; box.dataset.key = ""; return; }
     const speed = typeof u.speed === "number" ? u.speed : null;
-    const key = JSON.stringify([speed, Math.floor(u.seconds), u.input, u.output, lang()]);
+    const key = JSON.stringify([speed, Math.floor(u.seconds), u.input, u.output, u.cache, lang()]);
     if (box.dataset.key === key) return;
     box.dataset.key = key;
     // the needle sweeps from -120deg (0 tok/s) towards +120deg (150 tok/s and up)
@@ -1500,7 +1511,8 @@ details.ended[open] > summary .chev { transform: rotate(90deg); }
       `<div class="speed-cap">${esc(speed === null ? t("speedSoon") : t("speed"))}</div></div></div>` +
       `<div class="speed-row"><div><span>${esc(t("runTime"))}</span><b>${esc(fmtDur(u.seconds))}</b></div>` +
       `<div><span>${esc(t("inTok"))}</span><b>${esc(fmtTokens(u.input))}</b></div>` +
-      `<div><span>${esc(t("outTok"))}</span><b>${esc(fmtTokens(u.output))}</b></div></div>`;
+      `<div><span>${esc(t("outTok"))}</span><b>${esc(fmtTokens(u.output))}</b></div>` +
+      `<div><span>${esc(t("cacheHit"))}</span><b>${typeof u.cache === "number" ? Math.round(u.cache * 100) + "%" : "—"}</b></div></div>`;
     box.hidden = false;
     const needle = box.querySelector(".needle");
     requestAnimationFrame(() => requestAnimationFrame(() => { needle.style.transform = `rotate(${angle}deg)`; }));
@@ -1611,6 +1623,18 @@ details.ended[open] > summary .chev { transform: rotate(90deg); }
       (s.error ? `<div class="step-err">${esc(s.error)}</div>` : "") + `</div></li>`;
   }
 
+  // The worker's plan for the turn on show, as its latest `todo` call left it.
+  function renderTodo(todo) {
+    const box = $("todo");
+    const html = (todo || []).length
+      ? `<li class="todo-head">${esc(t("plan"))} <b>${todo.filter((i) => i.status === "completed").length}/${todo.length}</b></li>` +
+        todo.map((i) => `<li class="${i.status}">${i.status === "completed" ? `<span class="ic ok">✓</span>`
+          : i.status === "in_progress" ? `<span class="spin"></span>` : `<span class="box"></span>`}<span class="t">${esc(i.text)}</span></li>`).join("")
+      : "";
+    if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+    box.hidden = !html;
+  }
+
   function renderSheet(data) {
     const turns = data.turns || [], cur = data.turn;
     renderSpeed(data.usage);
@@ -1623,6 +1647,7 @@ details.ended[open] > summary .chev { transform: rotate(90deg); }
       if (SH.firstTurns || !SH.turn) $("turns").scrollLeft = $("turns").scrollWidth;
       SH.firstTurns = false;
     }
+    renderTodo(cur && cur.todo);
     if (!cur) {
       $("turn-sum").textContent = "";
       $("steps").innerHTML = `<li class="step-note">${esc(t("noTurns"))}</li>`;

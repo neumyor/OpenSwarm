@@ -148,7 +148,7 @@ class CodexBackend(Backend):
                                 item.get("aggregated_output") or (item.get("error") or {}).get("message"))
         elif kind == "turn.completed":
             u = event.get("usage") or {}  # input_tokens includes the cached ones, output_tokens the reasoning
-            steps.tokens(u.get("input_tokens"), u.get("output_tokens"))
+            steps.tokens(u.get("input_tokens"), u.get("output_tokens"), u.get("cached_input_tokens"))
             steps.finish()
         elif kind == "turn.failed":
             steps.finish((event.get("error") or {}).get("message") or "turn failed")

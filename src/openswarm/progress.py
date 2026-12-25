@@ -22,6 +22,8 @@ from .harnesses.base import json_lines
 TEXT_LIMIT = 4000
 LABEL_LIMIT = 160
 STEP_LIMIT = 400
+TODO_LIMIT = 30
+_TODO_STATES = ("pending", "in_progress", "completed")
 _CACHE: dict[str, tuple[int, int, dict[str, Any]]] = {}
 _CACHE_MAX = 256
 
@@ -57,6 +59,8 @@ def tool_kind(tool: str, extra: dict[str, str] | None = None) -> str:
             return kind
     if name.endswith(("__swarm", "_swarm", ".swarm")) and "openswarm" in name:
         return "team"
+    if name.endswith(("_todo", ".todo")) and "openswarm" in name:
+        return "plan"
     last = re.split(r"__|\.|/", name)[-1]
     return (extra or {}).get(last) or _KINDS.get(last, "tool")
 
@@ -128,6 +132,18 @@ def _label(kind: str, inp: Any, cwd: str) -> str:
     return ""
 
 
+def _todos(inp: Any) -> list[dict[str, str]] | None:
+    """The list a plan call carries: ``todos`` of ``{content, status}``, the shape of the
+    ``todo`` tool and of the plan tools of some CLIs. ``None`` when the call has no list."""
+    items = inp.get("todos") if isinstance(inp, dict) else None
+    if not isinstance(items, list):
+        return None
+    todo = [{"text": _short(i["content"], 200),
+             "status": i["status"] if i.get("status") in _TODO_STATES else "pending"}
+            for i in items if isinstance(i, dict) and str(i.get("content") or "").strip()]
+    return todo[:TODO_LIMIT]
+
+
 def _content_text(content: Any) -> str:
     if isinstance(content, str):
         return content
@@ -152,7 +168,8 @@ class Steps:
         self.done = False
         self.error = ""
         self.stats: dict[str, Any] = {}
-        self.usage = {"input": 0, "output": 0}
+        self.usage = {"input": 0, "output": 0, "cached": 0}
+        self.todo: list[dict[str, str]] = []  # the worker's latest plan for this turn
 
     def tool(self, call_id: Any, name: str, inp: Any) -> None:
         """A tool call started."""
@@ -161,6 +178,13 @@ class Steps:
         self.steps.append(step)
         if call_id:
             self.calls[str(call_id)] = step
+        self._plan(step, inp)
+
+    def _plan(self, step: dict[str, Any], inp: Any) -> None:
+        """A plan call replaces the turn's todo list with the whole list it carries."""
+        todo = _todos(inp) if step["kind"] == "plan" else None
+        if todo is not None:
+            self.todo = todo
 
     def has(self, call_id: Any) -> bool:
         return str(call_id) in self.calls
@@ -170,6 +194,7 @@ class Steps:
         step = self.calls.get(str(call_id))
         if step is not None and not step["label"]:
             step["label"] = _label(step["kind"], inp, self.cwd)
+            self._plan(step, inp)
 
     def close(self, call_id: Any, failed: bool, result: Any = None) -> None:
         """A tool call finished."""
@@ -195,10 +220,11 @@ class Steps:
         step["text"] = _clip(text)
         self.pieces[key] = (step, text)
 
-    def tokens(self, input: Any = 0, output: Any = 0) -> None:
+    def tokens(self, input: Any = 0, output: Any = 0, cached: Any = 0) -> None:
         """Tokens one model call (or a whole turn) used. ``input`` counts everything read,
-        cached or not; ``output`` everything written, thinking included."""
-        for key, value in (("input", input), ("output", output)):
+        cached or not; ``cached`` the part of it read from the prompt cache; ``output``
+        everything written, thinking included."""
+        for key, value in (("input", input), ("output", output), ("cached", cached)):
             if isinstance(value, (int, float)) and value > 0:
                 self.usage[key] += int(value)
 
@@ -221,7 +247,7 @@ class Steps:
         steps = [s for s in self.steps if s.get("kind") != "text" or s.get("text")]
         return {"done": self.done, "error": self.error, "stats": self.stats, "total": len(steps),
                 "actions": sum(1 for s in steps if "tool" in s), "steps": steps[-STEP_LIMIT:],
-                "tokens": dict(self.usage)}
+                "tokens": dict(self.usage), "todo": self.todo}
 
 
 def parse_turn(text: str, cwd: str = "", backend: str | None = None) -> dict[str, Any]:
@@ -249,7 +275,7 @@ def _parse_file(path: Path, cwd: str, backend: str | None = None) -> dict[str, A
         st = path.stat()
     except OSError:
         return {"steps": [], "done": False, "error": "", "stats": {}, "total": 0, "actions": 0,
-                "tokens": {"input": 0, "output": 0}}
+                "tokens": {"input": 0, "output": 0, "cached": 0}, "todo": []}
     hit = _CACHE.get(str(path))
     if hit and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
         return hit[2]
@@ -318,6 +344,7 @@ def turn_summary(logs: Path, name: str, n: int, member: dict[str, Any], with_ste
         info["stats"] = parsed["stats"]
     info["tokens"] = parsed["tokens"]
     if with_steps:
+        info["todo"] = parsed["todo"]
         info["items"] = parsed["steps"]
         info["hidden"] = parsed["total"] - len(parsed["steps"])
     return info
@@ -335,11 +362,12 @@ def member_progress(logs: Path, name: str, member: dict[str, Any], turn: int | N
 
 
 def usage(turns: list[dict[str, Any]], now: float | None = None) -> dict[str, Any]:
-    """A worker's tokens and how fast it writes while it runs. Only time inside turns
-    counts, so waiting does not slow it down. The speed (output tokens per second) comes
-    from finished turns alone: some CLIs report a turn's tokens only when it ends."""
+    """A worker's tokens, how much of its input came from the prompt cache (``cache``,
+    0 to 1), and how fast it writes while it runs. Only time inside turns counts, so
+    waiting does not slow it down. The speed (output tokens per second) comes from
+    finished turns alone: some CLIs report a turn's tokens only when it ends."""
     now = time.time() if now is None else now
-    out = {"seconds": 0.0, "input": 0, "output": 0, "speed": None}
+    out = {"seconds": 0.0, "input": 0, "output": 0, "cached": 0, "cache": None, "speed": None}
     done_seconds = done_output = 0.0
     for tn in turns:
         if not tn.get("started"):
@@ -349,17 +377,20 @@ def usage(turns: list[dict[str, Any]], now: float | None = None) -> dict[str, An
         out["seconds"] += seconds
         out["input"] += tokens.get("input", 0)
         out["output"] += tokens.get("output", 0)
+        out["cached"] += tokens.get("cached", 0)
         if not tn.get("running") and tokens.get("output"):
             done_seconds += seconds
             done_output += tokens["output"]
     out["seconds"] = round(out["seconds"], 1)
+    if out["input"]:
+        out["cache"] = round(out["cached"] / out["input"], 3)
     if done_seconds >= 1:
         out["speed"] = round(done_output / done_seconds, 1)
     return out
 
 
 def current_activity(logs: Path, name: str, member: dict[str, Any]) -> dict[str, Any] | None:
-    """For a working member: its turn number, step count and latest step."""
+    """For a working member: its turn number, step count, latest step and plan progress."""
     if member.get("state") != "working":
         return None
     n = int(member.get("turns") or 0) + 1
@@ -367,4 +398,11 @@ def current_activity(logs: Path, name: str, member: dict[str, Any]) -> dict[str,
     last = parsed["steps"][-1] if parsed["steps"] else None
     if last and last.get("text"):
         last = {"kind": last["kind"], "text": _short(last["text"], 140)}
-    return {"turn": n, "actions": parsed["actions"], "last": last}
+    activity = {"turn": n, "actions": parsed["actions"], "last": last}
+    if parsed["todo"]:
+        todo = parsed["todo"]
+        doing = next((i for i in todo if i["status"] == "in_progress"), None) or next(
+            (i for i in todo if i["status"] == "pending"), None)
+        activity["todo"] = {"done": sum(i["status"] == "completed" for i in todo), "total": len(todo),
+                            "doing": doing["text"] if doing else ""}
+    return activity

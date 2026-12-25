@@ -38,6 +38,7 @@ reused in OpenSwarm.
 | `post_message` | Append a post to the board. |
 | `read_board` | Read posts after a number, or specific posts, or every member's status. |
 | `swarm_wait` | Park until a post concerns you. |
+| `todo` | Worker only: the plan for this turn, shown to the user. Nothing is stored; the board reads the call from the turn log. |
 
 ### The key idea: @mentions are doorbells
 
@@ -427,7 +428,8 @@ The steps come from the turn logs. Each worker CLI streams events into
 `codex exec --json`, `dsh --json`, `agy --output-format stream-json`). Each harness module
 reads its own stream (`read_event`), and [`progress.py`](../src/openswarm/progress.py)
 turns the result into plain steps: read a file, ran a command, posted to the board, said
-something. The board learns each harness's display name from the `harnesses` field of
+something. A `todo` call in the stream is the turn's plan (the latest call wins), and
+each harness reports the cache-read part of its tokens next to the totals. The board learns each harness's display name from the `harnesses` field of
 `/api/swarm/<id>`.
 
 ### Run your changes

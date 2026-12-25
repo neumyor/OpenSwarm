@@ -21,6 +21,7 @@ from typing import Any, Literal
 
 import anyio
 from mcp.server.fastmcp import FastMCP
+from pydantic import BaseModel
 
 from . import compat, lessons, prompts, team, watchdog
 from .harnesses import BACKENDS, catalog, default_backend, worker_access
@@ -31,6 +32,11 @@ from .store import (LIVE_STATES, MAIN, NAME_RE, WAIT_BEAT, Swarm, addressed_to, 
 WAIT_POLL = 0.5
 IDLE_CONFIRM_SECONDS = 2.0
 READ_LIMIT = 50
+
+
+class TodoItem(BaseModel):
+    content: str
+    status: Literal["pending", "in_progress", "completed"]
 
 
 def _json(data: Any) -> str:
@@ -263,6 +269,17 @@ def build_server() -> FastMCP:
     mcp.tool(description=POST_DOC)(post_message)
     mcp.tool(description=READ_DOC)(read_board)
     mcp.tool(description=WAIT_DOC)(swarm_wait)
+
+    if session.is_worker:
+        def todo(todos: list[TodoItem]) -> str:
+            """Your plan for this turn, shown to the user as you work. Pass the whole list every
+            time: it replaces the last one. `content` says what you will do; `status` is pending,
+            in_progress (one item at a time) or completed. It posts nothing and wakes no one.
+            The board shows the list as it stands; nothing is stored here."""
+            done = sum(t.status == "completed" for t in todos)
+            return f"ok: {done} of {len(todos)} done. Call todo again as each item finishes."
+
+        mcp.tool()(todo)
 
     def _park(swarm: Swarm, since: int, mentions_only: bool) -> str:
         state = swarm.read_state()

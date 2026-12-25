@@ -254,7 +254,7 @@ class AgyBackend(Backend):
                 # one model call; cache hits and thinking are counted apart
                 u = su["usage"]
                 steps.tokens((u.get("input_tokens") or 0) + (u.get("cache_read_tokens") or 0),
-                             (u.get("output_tokens") or 0) + (u.get("thinking_tokens") or 0))
+                             (u.get("output_tokens") or 0) + (u.get("thinking_tokens") or 0), u.get("cache_read_tokens"))
             if stype == "tool":
                 info = su.get("tool_info") or {}
                 name, params = _tool_call(str(su.get("tool_name") or info.get("name") or ""), info.get("parameters"))

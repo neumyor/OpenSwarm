@@ -549,3 +549,16 @@ def test_end_and_revive_keep_the_conversation(env, monkeypatch):
     for action in ("kill", "revive"):
         with pytest.raises(Exception, match="only the coordinator"):
             asyncio.run(worker.call_tool("swarm", {"action": action, "name": "all"}))
+
+
+def test_only_a_worker_has_the_todo_tool(env, monkeypatch):
+    lead = server_mod.build_server()
+    assert "todo" not in [x.name for x in asyncio.run(lead.list_tools())]
+    call(lead, "swarm", action="add", title="t", name="w", brief="x")
+    swarm = Swarm.find(lead.swarm_id)
+    worker = as_worker(monkeypatch, swarm, "w")
+    assert "todo" in [x.name for x in asyncio.run(worker.list_tools())]
+    plan = [{"content": "a", "status": "completed"}, {"content": "b", "status": "in_progress"}]
+    assert call(worker, "todo", todos=plan).startswith("ok: 1 of 2 done")
+    with pytest.raises(Exception):
+        call(worker, "todo", todos=[{"content": "a", "status": "later"}])
